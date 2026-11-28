@@ -110,6 +110,23 @@ function scenarios(d,earn){
   out.push({t:"",h:"Szenario C – Bruch nach unten",b:`Schließt der Kurs unter ${f(lo20)} (20-Tage-Tief), ist die Seitwärts-/Aufwärtsstruktur gebrochen: Long-Ideen verwerfen, nächstes Level ${f(lv.sup[1]??lo20-2*a)}.`});
   return{out,ind:{last,s20,s50,r,a,atrPct:a/last*100,hi20,lo20,lv}}}
 
+/* ---------- Analyse-Prompt für Claude (kostenlos über den eigenen Chat) ---------- */
+async function buildPrompt(ctx,earn){
+  const t=ctx.t,q=ctx.q||{},sc=ctx.sc,i=sc&&sc.ind,L=[];
+  L.push("Du bist ein nüchterner, erfahrener Analyst für Swing-Trades. Analysiere die Aktie ausschließlich anhand der folgenden Daten. Erfinde keine Zahlen und benenne Lücken. Gliederung: 1) Lage in 3 Sätzen, 2) Szenarien (bullisch / neutral / bärisch) mit Einstieg, Stop, Ziel und Chance-Risiko-Verhältnis, 3) Einordnung der Earnings (historische Reaktion, nächster Termin), 4) Einordnung der News (relevant oder Rauschen), 5) Wann ein Einstieg NICHT sinnvoll ist, 6) Risiken. Das ist ein Analyse- und Szenariowerkzeug, keine Anlageberatung.");
+  L.push("");L.push(`DATEN ${t} (Stand ${new Date().toLocaleString("de-DE")}, Tagesdaten)`);
+  L.push(`Kurs ${f(q.c)} (${f(q.dp)} %), Vortag ${f(q.pc)}, Tagesspanne ${f(q.l)}–${f(q.h)}`);
+  if(i){L.push(`RSI14 ${f(i.r,0)}, ATR14 ${f(i.a)} (${f(i.atrPct,1)} %), SMA20 ${f(i.s20)}, SMA50 ${f(i.s50)}, 20-Tage-Hoch ${f(i.hi20)}, 20-Tage-Tief ${f(i.lo20)}`);
+    L.push("Widerstände: "+(i.lv.res.slice(0,3).map(x=>f(x)).join(", ")||"–")+" | Unterstützungen: "+(i.lv.sup.slice(0,3).map(x=>f(x)).join(", ")||"–"))}
+  L.push(earn?`Nächste Earnings: ${earn.date} (in ${earn.days} Tagen, ${earn.hour==="bmo"?"vor Börsenöffnung":earn.hour==="amc"?"nach Börsenschluss":"Zeit unbekannt"})`:"Nächste Earnings: unbekannt");
+  if(ctx.rows&&ctx.rows.length){L.push("Kursreaktion bei vergangenen Earnings (Datum | EPS-Überraschung | Gap | Reaktion):");ctx.rows.forEach(r=>L.push(`${r.date} | ${r.sur==null?"–":f(r.sur)+" %"} | ${r.gap==null?"–":f(r.gap)+" %"} | ${f(r.mv)} %`))}
+  if(ctx.days&&ctx.days.length){L.push("Letzte Handelstage (Tag | Gap | Tagesbewegung | Spanne | Volumen vs Ø20):");ctx.days.forEach(x=>L.push(x))}
+  if(ctx.news&&ctx.news.length){L.push("News (7 Tage):");ctx.news.forEach(n=>L.push(`- ${n.headline} (${n.source}, ${new Date(n.datetime*1000).toLocaleDateString("de-DE")})`))}
+  if(sc){L.push("Regelbasierte Szenarien der App (zur Prüfung, nicht blind übernehmen):");sc.out.forEach(x=>L.push(`- ${x.h}: ${x.b}`))}
+  try{const {data}=await sb.from("notes").select("author,body").eq("ticker",t).order("created_at",{ascending:false}).limit(8);
+    if(data&&data.length){L.push("Notizen der Nutzer:");data.forEach(n=>L.push(`- ${nm(n.author)}: ${n.body}`))}}catch(e){}
+  return L.join("\n")}
+
 /* ---------- Auth ---------- */
 function loginView(){
   $("#app").innerHTML=`<main><div class="card" style="margin-top:12vh"><h1>Aktien-Tool</h1><p class="mut">Anmeldung</p>
@@ -169,8 +186,8 @@ async function viewStock(t){
   if($("#rm"))$("#rm").onclick=async()=>{if(confirm(t+" aus der gemeinsamen Watchlist entfernen?")){await sb.from("watchlist").delete().eq("ticker",t);go("watch")}};
   const now=Math.floor(Date.now()/1000),yr=now-400*86400;
   const day=ts=>new Date(ts*1000).toISOString().slice(0,10);
-  let q,candles,candleErr=null;
-  try{q=await fh("quote",{symbol:t});$("#q").innerHTML=`${f(q.c)} ${pc(q.dp)} <span class="mut"> · Vortag ${f(q.pc)} · Tag ${f(q.l)}–${f(q.h)}</span>`}catch(e){$("#q").innerHTML=`<span class="dn">${esc(e.message)}</span>`}
+  let q,candles,candleErr=null;const ctx={t};
+  try{q=await fh("quote",{symbol:t});ctx.q=q;$("#q").innerHTML=`${f(q.c)} ${pc(q.dp)} <span class="mut"> · Vortag ${f(q.pc)} · Tag ${f(q.l)}–${f(q.h)}</span>`}catch(e){$("#q").innerHTML=`<span class="dn">${esc(e.message)}</span>`}
   try{candles=await fh("candles",{symbol:t});if(candles.s!=="ok")throw new Error(candles.error||"Keine Tageskerzen geliefert")}
   catch(e){candleErr=e.message;candles=null}
   let d=null,earn=null;
@@ -193,7 +210,7 @@ async function viewStock(t){
   if(candleErr)html+=`<div class="card"><b>Tageskerzen nicht verfügbar</b><p class="mut">${esc(candleErr)}<br>Prüfe den Tab „Status".</p></div>`;
   if(earn)html+=`<div class="card">Nächste Earnings: <b>${esc(earn.date)}</b> (${earn.days} Tage${earn.hour==="bmo"?", vor Börsenöffnung":earn.hour==="amc"?", nach Börsenschluss":""})</div>`;
   if(d){
-    const sc=scenarios(d,earn),i=sc.ind;
+    const sc=scenarios(d,earn),i=sc.ind;ctx.sc=sc;
     html+=`<div class="card"><span class="tag">RSI ${f(i.r,0)}</span><span class="tag">ATR ${f(i.a)} (${f(i.atrPct,1)} %)</span><span class="tag">SMA20 ${f(i.s20)}</span><span class="tag">SMA50 ${f(i.s50)}</span>
       <div class="mut" style="margin-top:6px">Widerstände: ${i.lv.res.slice(0,3).map(x=>f(x)).join(" · ")||"–"}<br>Unterstützungen: ${i.lv.sup.slice(0,3).map(x=>f(x)).join(" · ")||"–"}</div></div>
       <h2>Szenarien</h2><div class="card">${sc.out.map(s=>`<div class="sc ${s.t}"><b>${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
@@ -207,7 +224,7 @@ async function viewStock(t){
       const gap=e.hour==="bmo"?(d.o[idx]/d.c[idx-1]-1)*100:(d.o[idx+1]!=null?(d.o[idx+1]/d.c[idx]-1)*100:null);
       const sur=e.epsActual!=null&&e.epsEstimate?((e.epsActual-e.epsEstimate)/Math.abs(e.epsEstimate))*100:null;
       rows.push({date:e.date,hour:e.hour,sur,gap,mv:(a1/a0-1)*100})}
-    if(rows.length){const avg=rows.reduce((s,r)=>s+Math.abs(r.mv),0)/rows.length,ups=rows.filter(r=>r.mv>0).length;
+    ctx.rows=rows;if(rows.length){const avg=rows.reduce((s,r)=>s+Math.abs(r.mv),0)/rows.length,ups=rows.filter(r=>r.mv>0).length;
       html+=`<h2>Kursreaktion bei Earnings</h2><div class="card"><div class="mut" style="margin-bottom:6px">Ø Bewegung ${f(avg)} % (absolut) · ${ups} von ${rows.length} positiv · kleine Stichprobe, keine Prognose</div>
       <table><tr><th>Datum</th><th>EPS-Überr.</th><th>Gap</th><th>Reaktion</th></tr>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${r.sur==null?"–":pc(r.sur)}</td><td>${r.gap==null?"–":pc(r.gap)}</td><td>${pc(r.mv)}</td></tr>`).join("")}</table></div>`}
     else html+=`<h2>Kursreaktion bei Earnings</h2><div class="card mut">Keine Earnings-Termine für die Auswertung verfügbar.</div>`;
@@ -215,15 +232,21 @@ async function viewStock(t){
     html+=`<h2>Auffälligkeiten (letzte 5 Handelstage)</h2><div class="card"><table><tr><th>Tag</th><th>Gap</th><th>Tag</th><th>Spanne</th><th>Vol. vs Ø20</th></tr>`;
     const vAvg=d.v.slice(-25,-5).reduce((s,x)=>s+x,0)/20;
     for(let k=d.c.length-1;k>=Math.max(1,d.c.length-5);k--){
-      const gap=(d.o[k]/d.c[k-1]-1)*100,dy=(d.c[k]/d.o[k]-1)*100,rg=(d.h[k]-d.l[k])/d.c[k-1]*100,vr=d.v[k]/vAvg;
+      const gap=(d.o[k]/d.c[k-1]-1)*100,dy=(d.c[k]/d.o[k]-1)*100,rg=(d.h[k]-d.l[k])/d.c[k-1]*100,vr=d.v[k]/vAvg;(ctx.days=ctx.days||[]).push(`${day(d.t[k]).slice(5)} | ${f(gap)} % | ${f(dy)} % | ${f(rg,1)} % | ${f(vr,1)}x`);
       html+=`<tr><td>${day(d.t[k]).slice(5)}</td><td>${pc(gap)}</td><td>${pc(dy)}</td><td>${f(rg,1)} %</td><td>${f(vr,1)}×</td></tr>`}
     html+=`</table><p class="mut">Zeitfenster-Auswertung (z. B. Vorbörse, Eröffnung, Mittag) folgt mit Intraday-Daten.</p></div>`;
   }
   // News
-  try{const n=await fh("company-news",{symbol:t,from:day(now-7*86400),to:today});
+  try{const n=await fh("company-news",{symbol:t,from:day(now-7*86400),to:today});ctx.news=(n||[]).slice(0,8);
     html+=`<h2>News (7 Tage)</h2><div class="card">${(n||[]).slice(0,8).map(x=>`<div style="margin-bottom:10px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.headline)}</a><div class="mut">${esc(x.source)} · ${new Date(x.datetime*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</div></div>`).join("")||"<span class='mut'>Keine News.</span>"}</div>`}catch(e){}
   html+=`<p class="disc">Regelbasierte Szenarien auf Basis von Tagesdaten. Keine Anlageberatung, keine Kauf- oder Verkaufsempfehlung.</p>`;
-  $("#body").innerHTML=html+`<h2>Notizen</h2><div id="nz"></div>`;renderNotes($("#nz"),t);
+  $("#body").innerHTML=`<div class="row" style="margin-bottom:6px;gap:8px"><button id="cp">Analyse-Prompt kopieren</button><button id="op" class="sec">In Claude öffnen</button></div><p id="cpm" class="mut" style="margin:0 0 10px">Kopiert alle Daten dieser Aktie als fertigen Auftrag für einen Claude-Chat.</p>`+html+`<h2>Notizen</h2><div id="nz"></div>`;
+  renderNotes($("#nz"),t);
+  buildPrompt(ctx,earn).then(x=>{ctx.prompt=x});
+  const copy=()=>{if(!ctx.prompt){$("#cpm").textContent="Noch nicht bereit, bitte kurz warten.";return false}
+    navigator.clipboard.writeText(ctx.prompt).then(()=>{$("#cpm").textContent="Kopiert. Füge den Text jetzt in einen Claude-Chat ein."}).catch(()=>{prompt("Text markieren und kopieren:",ctx.prompt)});return true};
+  $("#cp").onclick=copy;
+  $("#op").onclick=()=>{if(copy())window.open("https://claude.ai/new","_blank")};
 }
 
 /* ---------- Earnings-Kalender (Monatsansicht) ---------- */
