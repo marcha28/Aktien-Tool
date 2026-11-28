@@ -94,7 +94,7 @@ function scenarios(d,earn){
   const {c,h,l}=d,n=c.length,last=c[n-1],a=atr(h,l,c),r=rsi(c);
   const s20=sma(c,20)[n-1],s50=sma(c,50)[n-1],lv=levels(h,l,c);
   const hi20=Math.max(...h.slice(-20)),lo20=Math.min(...l.slice(-20));
-  const out=[];
+  const out=[],plan=[];
   const near=earn&&earn.days!=null&&earn.days>=0&&earn.days<=3;
   if(near)out.push({t:"no",h:"Kein Einstieg vor Earnings",b:`Earnings in ${earn.days} Tag(en). Kursreaktion ist ein Münzwurf mit Gap-Risiko; Stop-Kurse greifen bei Gaps nicht zuverlässig. Erst nach der Reaktion neu bewerten.`});
   if(r>75)out.push({t:"no",h:"Überhitzt",b:`RSI ${f(r,0)}: Einstieg jetzt bietet ein schlechtes Chance-Risiko-Verhältnis. Besser auf Rücksetzer Richtung ${f(s20)} (20-Tage-Linie) warten.`});
@@ -102,13 +102,15 @@ function scenarios(d,earn){
   const up=s20&&s50&&last>s20&&s20>s50;
   // Breakout
   {const e=hi20*1.001,st=e-1.5*a,t1=e+2*a,t2=lv.res.find(x=>x>t1)??e+3*a;
+   plan.push({n:"A Ausbruch",e:e,st:st,t1:t1,t2:t2,crv:(t1-e)/(e-st),ok:up});
    out.push({t:up?"go":"",h:"Szenario A – Ausbruch",b:`Einstieg, wenn der Kurs über ${f(e)} (20-Tage-Hoch) schließt. Stop ${f(st)} (1,5 × ATR). Ziele ${f(t1)} und ${f(t2)}. CRV ca. ${f((t1-e)/(e-st),1)} : 1.${up?" Trend (Kurs > SMA20 > SMA50) spricht dafür.":" Trend ist nicht eindeutig aufwärts – Ausbruch eher skeptisch sehen."}`})}
   // Pullback
   {const sp=lv.sup[0]??lo20,e=Math.max(sp,s20??sp),st=sp-0.5*a,t1=Math.min(hi20,e+2*a);
+   plan.push({n:"B Rücksetzer",e:e,st:st,t1:t1,t2:null,crv:(t1-e)/(e-st),ok:null});
    out.push({t:"",h:"Szenario B – Rücksetzer",b:`Einstieg bei Stabilisierung nahe ${f(e)} (20-Tage-Linie bzw. Unterstützung ${f(sp)}). Stop ${f(st)}. Ziel ${f(t1)}. CRV ca. ${f((t1-e)/(e-st),1)} : 1. Gilt nur, solange der Kurs nicht unter ${f(sp)} schließt.`})}
   // Short / Bruch
   out.push({t:"",h:"Szenario C – Bruch nach unten",b:`Schließt der Kurs unter ${f(lo20)} (20-Tage-Tief), ist die Seitwärts-/Aufwärtsstruktur gebrochen: Long-Ideen verwerfen, nächstes Level ${f(lv.sup[1]??lo20-2*a)}.`});
-  return{out,ind:{last,s20,s50,r,a,atrPct:a/last*100,hi20,lo20,lv}}}
+  return{out,plan,ind:{last,s20,s50,r,a,atrPct:a/last*100,hi20,lo20,lv}}}
 
 /* ---------- Analyse-Prompt für Claude (kostenlos über den eigenen Chat) ---------- */
 async function buildPrompt(ctx,earn){
@@ -213,7 +215,7 @@ async function viewStock(t){
     const sc=scenarios(d,earn),i=sc.ind;ctx.sc=sc;
     html+=`<div class="card"><span class="tag">RSI ${f(i.r,0)}</span><span class="tag">ATR ${f(i.a)} (${f(i.atrPct,1)} %)</span><span class="tag">SMA20 ${f(i.s20)}</span><span class="tag">SMA50 ${f(i.s50)}</span>
       <div class="mut" style="margin-top:6px">Widerstände: ${i.lv.res.slice(0,3).map(x=>f(x)).join(" · ")||"–"}<br>Unterstützungen: ${i.lv.sup.slice(0,3).map(x=>f(x)).join(" · ")||"–"}</div></div>
-      <h2>Szenarien</h2><div class="card">${sc.out.map(s=>`<div class="sc ${s.t}"><b>${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
+      <h2>Szenarien</h2><div class="card"><table><tr><th style="text-align:left">Szenario</th><th>Einstieg</th><th>Stop</th><th>Ziel 1</th><th>Ziel 2</th><th>CRV</th></tr>${sc.plan.map(x=>`<tr><td style="text-align:left">${esc(x.n)}${x.ok===true?" ✓":""}</td><td>${f(x.e)}</td><td>${f(x.st)}</td><td>${f(x.t1)}</td><td>${x.t2==null?"–":f(x.t2)}</td><td>${f(x.crv,1)}</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 10px">✓ = Trend passt (Kurs &gt; SMA20 &gt; SMA50). Einstieg gilt erst nach Schlusskurs-Bestätigung, nicht blind.</p>${sc.out.map(s=>`<div class="sc ${s.t}"><b>${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
     // Earnings-Reaktionen
     const rows=[];
     for(const e of cal.filter(x=>x.date<today).slice(-12).reverse()){
