@@ -100,14 +100,21 @@ function scenarios(d,earn){
   if(r>75)out.push({t:"no",h:"Überhitzt",b:`RSI ${f(r,0)}: Einstieg jetzt bietet ein schlechtes Chance-Risiko-Verhältnis. Besser auf Rücksetzer Richtung ${f(s20)} (20-Tage-Linie) warten.`});
   if(r<25)out.push({t:"no",h:"Fallendes Messer",b:`RSI ${f(r,0)}: stark überverkauft, aber ohne Stabilisierung kein Einstieg. Warten auf höheres Tief oder Schlusskurs über ${f(s20)}.`});
   const up=s20&&s50&&last>s20&&s20>s50;
-  // Breakout
-  {const e=hi20*1.001,st=e-1.5*a,t1=e+2*a,t2=lv.res.find(x=>x>t1)??e+3*a;
-   plan.push({n:"A Ausbruch",e:e,st:st,t1:t1,t2:t2,crv:(t1-e)/(e-st),ok:up});
-   out.push({t:up?"go":"",h:"Szenario A – Ausbruch",b:`Einstieg, wenn der Kurs über ${f(e)} (20-Tage-Hoch) schließt. Stop ${f(st)} (1,5 × ATR). Ziele ${f(t1)} und ${f(t2)}. CRV ca. ${f((t1-e)/(e-st),1)} : 1.${up?" Trend (Kurs > SMA20 > SMA50) spricht dafür.":" Trend ist nicht eindeutig aufwärts – Ausbruch eher skeptisch sehen."}`})}
-  // Pullback
-  {const sp=lv.sup[0]??lo20,e=Math.max(sp,s20??sp),st=sp-0.5*a,t1=Math.min(hi20,e+2*a);
-   plan.push({n:"B Rücksetzer",e:e,st:st,t1:t1,t2:null,crv:(t1-e)/(e-st),ok:null});
-   out.push({t:"",h:"Szenario B – Rücksetzer",b:`Einstieg bei Stabilisierung nahe ${f(e)} (20-Tage-Linie bzw. Unterstützung ${f(sp)}). Stop ${f(st)}. Ziel ${f(t1)}. CRV ca. ${f((t1-e)/(e-st),1)} : 1. Gilt nur, solange der Kurs nicht unter ${f(sp)} schließt.`})}
+  const hi5=Math.max(...h.slice(-5)),below=s20!=null&&last<s20;
+  const far=e=>(e-last)/a>3?` Achtung: Einstieg liegt ${f((e/last-1)*100,0)} % über dem Kurs (${f((e-last)/a,1)} ATR) und ist aktuell weit weg.`:"";
+  const brk=(key,title,ref,tag)=>{const e=ref*1.001,st=e-1.5*a,t1=e+2*a,t2=lv.res.find(x=>x>t1)??e+3*a,crv=(t1-e)/(e-st);
+    plan.push({n:key,e,st,t1,t2,crv,ok:up});
+    out.push({t:up?"go":"",h:title,b:`Einstieg, wenn der Kurs über ${f(e)} (${tag}) schließt. Stop ${f(st)} (1,5 × ATR). Ziele ${f(t1)} und ${f(t2)}. CRV ca. ${f(crv,1)} : 1.${far(e)}${up?" Trend (Kurs > SMA20 > SMA50) spricht dafür.":" Trend ist nicht eindeutig aufwärts – Ausbruch eher skeptisch sehen."}`})};
+  brk("A Ausbruch","Szenario A – Ausbruch (20-Tage-Hoch)",hi20,"20-Tage-Hoch");
+  if(hi5<hi20*0.99)brk("A2 Kurzfristig","Szenario A2 – Kurzfristiger Ausbruch (5-Tage-Hoch)",hi5,"5-Tage-Hoch");
+  // Rücksetzer bzw. Stabilisierung an Unterstützung
+  {const sp=lv.sup[0]??lo20;let e,st,t1,txt;
+   if(below){e=sp;st=sp-1*a;t1=Math.max(Math.min(s20,e+2*a),e+a);
+     txt=`Kurs liegt unter der 20-Tage-Linie (${f(s20)}). Einstieg nur bei Stabilisierung (höheres Tief, Umkehrkerze) nahe Unterstützung ${f(e)}. Stop ${f(st)} (1 × ATR). Ziel ${f(t1)}. CRV ca. ${f((t1-e)/(e-st),1)} : 1. Einstieg gegen den kurzfristigen Trend, deshalb riskanter. Gilt nur, solange der Kurs nicht unter ${f(sp)} schließt.`}
+   else{e=Math.max(sp,s20??sp);st=sp-0.5*a;t1=Math.max(Math.min(hi20,e+2*a),e+a);
+     txt=`Einstieg bei Stabilisierung nahe ${f(e)} (20-Tage-Linie bzw. Unterstützung ${f(sp)}). Stop ${f(st)}. Ziel ${f(t1)}. CRV ca. ${f((t1-e)/(e-st),1)} : 1. Gilt nur, solange der Kurs nicht unter ${f(sp)} schließt.`}
+   plan.push({n:below?"B Unterstützung":"B Rücksetzer",e,st,t1,t2:null,crv:(t1-e)/(e-st),ok:null});
+   out.push({t:"",h:below?"Szenario B – Stabilisierung an Unterstützung":"Szenario B – Rücksetzer",b:txt})}
   // Short / Bruch
   out.push({t:"",h:"Szenario C – Bruch nach unten",b:`Schließt der Kurs unter ${f(lo20)} (20-Tage-Tief), ist die Seitwärts-/Aufwärtsstruktur gebrochen: Long-Ideen verwerfen, nächstes Level ${f(lv.sup[1]??lo20-2*a)}.`});
   return{out,plan,ind:{last,s20,s50,r,a,atrPct:a/last*100,hi20,lo20,lv}}}
@@ -243,7 +250,7 @@ async function viewStock(t){
     const sc=scenarios(d,earn),i=sc.ind;ctx.sc=sc;const bt=backtest(d);ctx.bt=bt;
     html+=`<div class="card"><span class="tag">RSI ${f(i.r,0)}</span><span class="tag">ATR ${f(i.a)} (${f(i.atrPct,1)} %)</span><span class="tag">SMA20 ${f(i.s20)}</span><span class="tag">SMA50 ${f(i.s50)}</span>
       <div class="mut" style="margin-top:6px">Widerstände: ${i.lv.res.slice(0,3).map(x=>f(x)).join(" · ")||"–"}<br>Unterstützungen: ${i.lv.sup.slice(0,3).map(x=>f(x)).join(" · ")||"–"}</div></div>
-      <h2>Szenarien</h2><div class="card"><table><tr><th style="text-align:left">Szenario</th><th>Einstieg</th><th>Stop</th><th>Ziel 1</th><th>Ziel 2</th><th>CRV</th></tr>${sc.plan.map(x=>`<tr><td style="text-align:left">${esc(x.n)}${x.ok===true?" ✓":""}</td><td>${f(x.e)}</td><td>${f(x.st)}</td><td>${f(x.t1)}</td><td>${x.t2==null?"–":f(x.t2)}</td><td>${f(x.crv,1)}</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 10px">✓ = Trend passt (Kurs &gt; SMA20 &gt; SMA50). Einstieg gilt erst nach Schlusskurs-Bestätigung, nicht blind.</p>${sc.out.map(s=>`<div class="sc ${s.t}"><b>${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
+      <h2>Szenarien</h2><div class="card"><table><tr><th style="text-align:left">Szenario</th><th>Einstieg</th><th>Stop</th><th>Ziel 1</th><th>Ziel 2</th><th>CRV</th></tr>${sc.plan.map(x=>`<tr><td style="text-align:left">${esc(x.n)}${x.ok===true?" ✓":""}</td><td>${f(x.e)}<div class="mut" style="font-size:11px">${x.e>=i.last?"+":""}${f((x.e/i.last-1)*100,1)} %</div></td><td>${f(x.st)}</td><td>${f(x.t1)}</td><td>${x.t2==null?"–":f(x.t2)}</td><td>${f(x.crv,1)}</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 10px">✓ = Trend passt (Kurs &gt; SMA20 &gt; SMA50). Unter dem Einstieg steht der Abstand zum aktuellen Kurs. Einstieg gilt erst nach Schlusskurs-Bestätigung, nicht blind.</p>${sc.out.map(s=>`<div class="sc ${s.t}"><b>${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
     if(bt)html+=`<h2>Time Machine (Szenario A)</h2><div class="card"><table><tr><th style="text-align:left">Ausbrüche</th><th>Fälle</th><th>Ziel 1</th><th>Stop</th><th>Zeit&shy;ablauf</th><th>Ø R</th></tr>${[["Alle",bt.all],["Mit Trend",bt.trend]].map(([n,x])=>x.k?`<tr><td style="text-align:left">${n}</td><td>${x.k}</td><td>${f(x.w,0)} %</td><td>${f(x.s,0)} %</td><td>${f(x.t,0)} %</td><td>${f(x.r,2)}</td></tr>`:`<tr><td style="text-align:left">${n}</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 0">So hätte Szenario A in den letzten ${bt.days} Handelstagen dieser Aktie funktioniert (Schlusskurs über 20-Tage-Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage; R = Gewinn im Verhältnis zum Risiko). Das ist eine Basisrate aus wenigen Fällen, keine Wahrscheinlichkeit für den nächsten Trade. Ohne Gebühren und Slippage.</p></div>`;
     // Earnings-Reaktionen
     const rows=[];
