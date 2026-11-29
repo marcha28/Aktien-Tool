@@ -50,6 +50,7 @@ nav button{font-size:13px}
 <script>
 const SB_URL="https://rwdgadfzdjsppdmnbrnz.supabase.co";
 const SB_KEY="sb_publishable_s0l4ftRQasQ_HWLGjAsCNA_dB6PHQu3";
+let recovering=/type=recovery/.test(location.hash);
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const SUGGEST=["AAPL","MSFT","GOOGL","AMZN","META","NVDA","TSLA","AVGO","AMD","NFLX","ORCL","PLTR","JPM","LLY","COST"];
 const $=s=>document.querySelector(s);
@@ -224,11 +225,24 @@ function loginView(){
   $("#app").innerHTML=`<main><div class="card" style="margin-top:12vh"><h1>Aktien-Tool</h1><p class="mut">Anmeldung</p>
   <input id="em" type="email" placeholder="E-Mail" autocomplete="email"><div style="height:8px"></div>
   <input id="pw" type="password" placeholder="Passwort (min. 8 Zeichen)" autocomplete="current-password"><div style="height:10px"></div>
-  <div class="row"><button id="in">Anmelden</button><button id="up" class="sec">Registrieren</button></div><p id="msg" class="mut"></p></div></main>`;
+  <div class="row"><button id="in">Anmelden</button><button id="up" class="sec">Registrieren</button></div><p style="margin:10px 0 0"><a href="#" id="fg">Passwort vergessen?</a></p><p id="msg" class="mut"></p></div></main>`;
   $("#in").onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#em").value,password:$("#pw").value});if(error)$("#msg").textContent=error.message};
+  $("#fg").onclick=async e=>{e.preventDefault();const em=$("#em").value.trim();
+    if(!em){$("#msg").textContent="Bitte oben deine E-Mail eintragen.";return}
+    const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+    $("#msg").textContent=error?error.message:"Wenn die E-Mail registriert ist, kommt gleich ein Link zum Zurücksetzen. Schau auch im Spam-Ordner nach."};
   $("#up").onclick=async()=>{const {data,error}=await sb.auth.signUp({email:$("#em").value,password:$("#pw").value});
     $("#msg").textContent=error?error.message:(data.session?"":"Bitte E-Mail bestätigen, dann anmelden.")};
 }
+
+function recoveryView(){
+  $("#app").innerHTML=`<main><div class="card" style="margin-top:12vh"><h1>Neues Passwort</h1><p class="mut">Wähle ein neues Passwort (mindestens 8 Zeichen).</p>
+  <input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password"><div style="height:10px"></div>
+  <button id="sv">Speichern</button><p id="msg" class="mut"></p></div></main>`;
+  $("#sv").onclick=async()=>{const v=$("#np").value;if(v.length<8){$("#msg").textContent="Mindestens 8 Zeichen.";return}
+    const {error}=await sb.auth.updateUser({password:v});
+    if(error){$("#msg").textContent=error.message;return}
+    recovering=false;history.replaceState(null,"",location.pathname);shell()}}
 
 /* ---------- Layout ---------- */
 function shell(){
@@ -417,12 +431,15 @@ function viewNotes(){$("#v").innerHTML=`<h2 style="margin-top:0">Notizen</h2><p 
 
 /* ---------- Status / Diagnose ---------- */
 async function viewDiag(){
-  $("#v").innerHTML=`<h2>Datenstatus</h2><div class="card"><p class="mut">Prüft, welche Daten (Finnhub, Twelve Data) verfügbar sind.</p><button id="run">Diagnose starten</button><pre id="o"></pre></div>`;
+  $("#v").innerHTML=`<h2>Konto</h2><div class="card"><p class="mut" style="margin-top:0">Passwort ändern (mindestens 8 Zeichen)</p><input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password"><div style="height:8px"></div><button id="sv">Passwort speichern</button><p id="pm" class="mut"></p></div><div id="dg"></div>`;
+  $("#sv").onclick=async()=>{const v=$("#np").value;if(v.length<8){$("#pm").textContent="Mindestens 8 Zeichen.";return}
+    const {error}=await sb.auth.updateUser({password:v});$("#pm").textContent=error?error.message:"Passwort geändert.";if(!error)$("#np").value=""};
+  $("#dg").innerHTML=`<h2>Datenstatus</h2><div class="card"><p class="mut">Prüft, welche Daten (Finnhub, Twelve Data) verfügbar sind.</p><button id="run">Diagnose starten</button><pre id="o"></pre></div>`;
   $("#run").onclick=async()=>{$("#o").textContent="Läuft…";
     try{const r=await fh("diagnose",{});$("#o").textContent=Object.entries(r).map(([k,v])=>`${v.status===200?"✅":"❌"} ${k}  (HTTP ${v.status})\n   ${String(v.sample).slice(0,110).replace(/\n/g," ")}`).join("\n\n")}
     catch(e){$("#o").textContent=e.message}}}
 
-sb.auth.onAuthStateChange((_e,s)=>{session=s;s?shell():loginView()});
+sb.auth.onAuthStateChange((_e,s)=>{session=s;if(recovering&&s){recoveryView();return}s?shell():loginView()});
 sb.auth.getSession().then(({data})=>{if(!data.session)loginView()});
 </script>
 </body>
