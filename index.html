@@ -125,25 +125,28 @@ function backtest(d){
   const tr=[0];for(let i=1;i<n;i++)tr.push(Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));
   const A=new Array(n).fill(null);let s0=0;for(let i=1;i<=14;i++)s0+=tr[i];let a=s0/14;A[14]=a;
   for(let i=15;i<n;i++){a=(a*13+tr[i])/14;A[i]=a}
-  const m20=sma(c,20),m50=sma(c,50),all=[],trend=[];
-  for(let i=50;i<n-1;){
-    const hi=Math.max(...h.slice(i-20,i));
-    if(c[i]>hi*1.001&&A[i]){
-      const e=c[i],risk=1.5*A[i],st=e-risk,t1=e+2*A[i],end=Math.min(n-1,i+20);
-      let r=null,out="t",j=i+1;
-      for(;j<=end;j++){
-        if(o[j]<=st){r=(o[j]-e)/risk;out="s";break}
-        if(l[j]<=st){r=-1;out="s";break}
-        if(o[j]>=t1){r=(o[j]-e)/risk;out="w";break}
-        if(h[j]>=t1){r=2/1.5;out="w";break}}
-      if(r===null){if(end-i<20)break;r=(c[end]-e)/risk;out="t";j=end}
-      const rec={r,out};all.push(rec);
-      if(m20[i]!=null&&m50[i]!=null&&c[i]>m20[i]&&m20[i]>m50[i])trend.push(rec);
-      i=j+1}
-    else i++}
+  const m20=sma(c,20),m50=sma(c,50);
   const sum=x=>{const k=x.length;if(!k)return{k:0};const cnt=t=>x.filter(y=>y.out===t).length;
     return{k,w:cnt("w")/k*100,s:cnt("s")/k*100,t:cnt("t")/k*100,r:x.reduce((u,y)=>u+y.r,0)/k}};
-  return{all:sum(all),trend:sum(trend),days:n}}
+  const run=lb=>{const all=[],trend=[];
+    for(let i=50;i<n-1;){
+      const ref=Math.max(...h.slice(i-lb,i)),hi20=Math.max(...h.slice(i-20,i));
+      const sig=c[i]>ref*1.001&&A[i]&&(lb===20||ref<hi20*0.99);
+      if(sig){
+        const e=c[i],risk=1.5*A[i],st=e-risk,t1=e+2*A[i],end=Math.min(n-1,i+20);
+        let r=null,out="t",j=i+1;
+        for(;j<=end;j++){
+          if(o[j]<=st){r=(o[j]-e)/risk;out="s";break}
+          if(l[j]<=st){r=-1;out="s";break}
+          if(o[j]>=t1){r=(o[j]-e)/risk;out="w";break}
+          if(h[j]>=t1){r=2/1.5;out="w";break}}
+        if(r===null){if(end-i<20)break;r=(c[end]-e)/risk;out="t";j=end}
+        const rec={r,out};all.push(rec);
+        if(m20[i]!=null&&m50[i]!=null&&c[i]>m20[i]&&m20[i]>m50[i])trend.push(rec);
+        i=j+1}
+      else i++}
+    return{all:sum(all),trend:sum(trend)}};
+  return{a:run(20),a2:run(5),days:n}}
 
 /* ---------- Analyse-Prompt für Claude (kostenlos über den eigenen Chat) ---------- */
 async function buildPrompt(ctx,earn){
@@ -158,7 +161,7 @@ async function buildPrompt(ctx,earn){
   if(ctx.days&&ctx.days.length){L.push("Letzte Handelstage (Tag | Gap | Tagesbewegung | Spanne | Volumen vs Ø20):");ctx.days.forEach(x=>L.push(x))}
   if(ctx.news&&ctx.news.length){L.push("News (7 Tage):");ctx.news.forEach(n=>L.push(`- ${n.headline} (${n.source}, ${new Date(n.datetime*1000).toLocaleDateString("de-DE")})`))}
   if(ctx.bt){const b=ctx.bt,fx=x=>x.k?`${x.k} Fälle, Ziel 1 ${f(x.w,0)} %, Stop ${f(x.s,0)} %, Zeitablauf ${f(x.t,0)} %, Ø ${f(x.r,2)} R`:"keine Fälle";
-    L.push(`Backtest Szenario A auf ${b.days} Handelstagen dieser Aktie (Schlusskurs über 20-Tage-Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage, ohne Gebühren): alle Ausbrüche: ${fx(b.all)}; nur mit Trend: ${fx(b.trend)}`)}
+    L.push(`Backtest auf ${b.days} Handelstagen dieser Aktie (Schlusskurs über dem jeweiligen Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage, ohne Gebühren). Szenario A (20-Tage-Hoch): alle ${fx(b.a.all)}; nur mit Trend ${fx(b.a.trend)}. Szenario A2 (5-Tage-Hoch): alle ${fx(b.a2.all)}; nur mit Trend ${fx(b.a2.trend)}`)}
   if(sc){L.push("Regelbasierte Szenarien der App (zur Prüfung, nicht blind übernehmen):");sc.out.forEach(x=>L.push(`- ${x.h}: ${x.b}`))}
   try{const {data}=await sb.from("notes").select("author,body").eq("ticker",t).order("created_at",{ascending:false}).limit(8);
     if(data&&data.length){L.push("Notizen der Nutzer:");data.forEach(n=>L.push(`- ${nm(n.author)}: ${n.body}`))}}catch(e){}
@@ -251,7 +254,7 @@ async function viewStock(t){
     html+=`<div class="card"><span class="tag">RSI ${f(i.r,0)}</span><span class="tag">ATR ${f(i.a)} (${f(i.atrPct,1)} %)</span><span class="tag">SMA20 ${f(i.s20)}</span><span class="tag">SMA50 ${f(i.s50)}</span>
       <div class="mut" style="margin-top:6px">Widerstände: ${i.lv.res.slice(0,3).map(x=>f(x)).join(" · ")||"–"}<br>Unterstützungen: ${i.lv.sup.slice(0,3).map(x=>f(x)).join(" · ")||"–"}</div></div>
       <h2>Szenarien</h2><div class="card"><table><tr><th style="text-align:left">Szenario</th><th>Einstieg</th><th>Stop</th><th>Ziel 1</th><th>Ziel 2</th><th>CRV</th></tr>${sc.plan.map(x=>`<tr><td style="text-align:left">${esc(x.n)}${x.ok===true?" ✓":""}</td><td>${f(x.e)}<div class="mut" style="font-size:11px">${x.e>=i.last?"+":""}${f((x.e/i.last-1)*100,1)} %</div></td><td>${f(x.st)}</td><td>${f(x.t1)}</td><td>${x.t2==null?"–":f(x.t2)}</td><td>${f(x.crv,1)}</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 10px">✓ = Trend passt (Kurs &gt; SMA20 &gt; SMA50). Unter dem Einstieg steht der Abstand zum aktuellen Kurs. Einstieg gilt erst nach Schlusskurs-Bestätigung, nicht blind.</p>${sc.out.map(s=>`<div class="sc ${s.t}"><b>${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
-    if(bt)html+=`<h2>Time Machine (Szenario A)</h2><div class="card"><table><tr><th style="text-align:left">Ausbrüche</th><th>Fälle</th><th>Ziel 1</th><th>Stop</th><th>Zeit&shy;ablauf</th><th>Ø R</th></tr>${[["Alle",bt.all],["Mit Trend",bt.trend]].map(([n,x])=>x.k?`<tr><td style="text-align:left">${n}</td><td>${x.k}</td><td>${f(x.w,0)} %</td><td>${f(x.s,0)} %</td><td>${f(x.t,0)} %</td><td>${f(x.r,2)}</td></tr>`:`<tr><td style="text-align:left">${n}</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 0">So hätte Szenario A in den letzten ${bt.days} Handelstagen dieser Aktie funktioniert (Schlusskurs über 20-Tage-Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage; R = Gewinn im Verhältnis zum Risiko). Das ist eine Basisrate aus wenigen Fällen, keine Wahrscheinlichkeit für den nächsten Trade. Ohne Gebühren und Slippage.</p></div>`;
+    if(bt)html+=`<h2>Time Machine (Szenario A und A2)</h2><div class="card"><table><tr><th style="text-align:left">Ausbrüche</th><th>Fälle</th><th>Ziel 1</th><th>Stop</th><th>Zeit&shy;ablauf</th><th>Ø R</th></tr>${[["A alle",bt.a.all],["A mit Trend",bt.a.trend],["A2 alle",bt.a2.all],["A2 mit Trend",bt.a2.trend]].map(([n,x])=>x.k?`<tr><td style="text-align:left">${n}</td><td>${x.k}</td><td>${f(x.w,0)} %</td><td>${f(x.s,0)} %</td><td>${f(x.t,0)} %</td><td>${f(x.r,2)}</td></tr>`:`<tr><td style="text-align:left">${n}</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 0">So hätten A (20-Tage-Hoch) und A2 (5-Tage-Hoch, nur wenn dieses deutlich unter dem 20-Tage-Hoch lag) in den letzten ${bt.days} Handelstagen dieser Aktie funktioniert (Schlusskurs über dem jeweiligen Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage; R = Gewinn im Verhältnis zum Risiko). Das ist eine Basisrate aus wenigen Fällen, keine Wahrscheinlichkeit für den nächsten Trade. Ohne Gebühren und Slippage.</p></div>`;
     // Earnings-Reaktionen
     const rows=[];
     for(const e of cal.filter(x=>x.date<today).slice(-12).reverse()){
