@@ -150,20 +150,46 @@ function backtest(d){
 
 /* ---------- Zeitfenster aus 5-Minuten-Kerzen (Zeiten New York) ---------- */
 const WIN=[["Vorbörse",240,570],["Eröffnung",570,630],["Mittag",630,840],["Schluss",840,960],["Nachbörse",960,1200]];
-function intradayWindows(x){
-  const fm=new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+function intradayWindows(x,tz="America/New_York",W=WIN){
+  const fm=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
   const days=new Map();
   for(let i=0;i<x.t.length;i++){
     const p=Object.fromEntries(fm.formatToParts(new Date(x.t[i]*1000)).map(q=>[q.type,q.value]));
     const dk=`${p.year}-${p.month}-${p.day}`,m=(+p.hour)*60+(+p.minute);
-    let dd=days.get(dk);if(!dd){dd=WIN.map(()=>null);days.set(dk,dd)}
-    const k=WIN.findIndex(w=>m>=w[1]&&m<w[2]);if(k<0)continue;
+    let dd=days.get(dk);if(!dd){dd=W.map(()=>null);days.set(dk,dd)}
+    const k=W.findIndex(w=>m>=w[1]&&m<w[2]);if(k<0)continue;
     const b=dd[k];if(!b)dd[k]={o:x.o[i],c:x.c[i]};else b.c=x.c[i]}
   const rows=[...days.keys()].sort().map(k=>({d:k,w:days.get(k).map(b=>b?(b.c/b.o-1)*100:null)}));
   const base=rows.slice(-20);
-  const avg=WIN.map((_,k)=>{const v=base.map(r=>r.w[k]).filter(z=>z!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null});
-  const up=WIN.map((_,k)=>{const v=base.map(r=>r.w[k]).filter(z=>z!=null);return v.length?v.filter(z=>z>0).length/v.length*100:null});
+  const avg=W.map((_,k)=>{const v=base.map(r=>r.w[k]).filter(z=>z!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null});
+  const up=W.map((_,k)=>{const v=base.map(r=>r.w[k]).filter(z=>z!=null);return v.length?v.filter(z=>z>0).length/v.length*100:null});
   return{rows,avg,up,n:base.length}}
+
+const WINEU=[["Früh",450,540],["09–10",540,600],["10–15:30",600,930],["US-Start",930,990],["Nachm.",990,1200],["Abend",1200,1320]];
+/* Intraday-Time-Machine (deutscher Handel, MEZ): Einstieg zu festen Uhrzeiten, Stop/Ziel aus der Ø Tagesspanne */
+function intradayTM(x){
+  const fm=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  const days=new Map();
+  for(let i=0;i<x.t.length;i++){
+    const p=Object.fromEntries(fm.formatToParts(new Date(x.t[i]*1000)).map(q=>[q.type,q.value]));
+    const m=(+p.hour)*60+(+p.minute);if(m<480||m>=1320)continue;
+    const dk=`${p.year}-${p.month}-${p.day}`;if(!days.has(dk))days.set(dk,[]);
+    days.get(dk).push({m,o:x.o[i],h:x.h[i],l:x.l[i],c:x.c[i]})}
+  const full=[...days.values()].filter(b=>b.length>=100&&b[b.length-1].m>=1300);
+  if(full.length<8)return null;
+  const rng=full.map(b=>(Math.max(...b.map(z=>z.h))-Math.min(...b.map(z=>z.l)))/b[0].o*100);
+  const avgR=rng.reduce((a,b)=>a+b,0)/rng.length,stopP=0.4*avgR,tgtP=0.6*avgR;
+  const res=[["09:00",540],["10:00",600],["15:30",930],["16:30",990]].map(([n,m0])=>{
+    const rs=[];
+    for(const b of full){
+      const i0=b.findIndex(z=>z.m>=m0);if(i0<0)continue;
+      const e=b[i0].o,st=e*(1-stopP/100),tg=e*(1+tgtP/100);let out="t",r=null;
+      for(let i=i0;i<b.length;i++){if(b[i].l<=st){out="s";r=-1;break}if(b[i].h>=tg){out="w";r=tgtP/stopP;break}}
+      if(r===null)r=((b[b.length-1].c/e-1)*100)/stopP;
+      rs.push({out,r})}
+    const k=rs.length,cnt=t=>rs.filter(z=>z.out===t).length;
+    return{n,k,w:k?cnt("w")/k*100:null,s:k?cnt("s")/k*100:null,t:k?cnt("t")/k*100:null,r:k?rs.reduce((a,z)=>a+z.r,0)/k:null}});
+  return{res,avgR,stopP,tgtP,days:full.length}}
 
 /* ---------- Analyse-Prompt für Claude (kostenlos über den eigenen Chat) ---------- */
 async function buildPrompt(ctx,earn){
@@ -180,6 +206,11 @@ async function buildPrompt(ctx,earn){
     L.push("Zeitfenster-Auswertung (Zeit New York; Vorbörse 04:00–09:30, Eröffnung 09:30–10:30, Mittag 10:30–14:00, Schluss 14:00–16:00, Nachbörse 16:00–20:00; Kursänderung je Fenster):");
     L.push(`Ø der letzten ${iw.n} Tage: `+nm2.map((n,k)=>`${n} ${iw.avg[k]==null?"–":f(iw.avg[k])+" %"} (im Plus ${iw.up[k]==null?"–":f(iw.up[k],0)+" %"})`).join(" | "));
     L.push("Letzte 5 Tage:");iw.rows.slice(-5).reverse().forEach(r=>L.push(`${r.d.slice(5)}: `+r.w.map((z,k)=>`${nm2[k]} ${z==null?"–":f(z)+" %"}`).join(" | ")))}
+  if(ctx.eu&&ctx.eu.iw&&ctx.eu.iw.rows.length){const e=ctx.eu,iw=e.iw,nm3=WINEU.map(w=>w[0]);
+    L.push(`Deutscher Handel in Euro (${e.sym}, Zeit MEZ; Fenster Früh 07:30–09:00 [Daten ab 08:00], 09–10, 10–15:30, US-Start 15:30–16:30, Nachm. 16:30–20:00, Abend 20:00–22:00; Kursänderung je Fenster):`);
+    L.push(`Ø der letzten ${iw.n} Tage: `+nm3.map((n,k)=>`${n} ${iw.avg[k]==null?"–":f(iw.avg[k])+" %"} (im Plus ${iw.up[k]==null?"–":f(iw.up[k],0)+" %"})`).join(" | "));
+    L.push("Letzte 5 Tage:");iw.rows.slice(-5).reverse().forEach(r=>L.push(`${r.d.slice(5)}: `+r.w.map((z,k)=>`${nm3[k]} ${z==null?"–":f(z)+" %"}`).join(" | ")));
+    if(e.tm)L.push(`Intraday-Backtest deutscher Handel (Long-Einstieg zur Uhrzeit, Stop ${f(e.tm.stopP,1)} %, Ziel ${f(e.tm.tgtP,1)} %, Ausstieg spätestens 22:00, ${e.tm.days} Tage, ohne Spread/Gebühren): `+e.tm.res.map(r=>`${r.n} Uhr: ${r.k} Fälle, Ziel ${r.w==null?"–":f(r.w,0)+" %"}, Stop ${r.s==null?"–":f(r.s,0)+" %"}, offen ${r.t==null?"–":f(r.t,0)+" %"}, Ø ${r.r==null?"–":f(r.r,2)} R`).join(" | "))}
   if(ctx.news&&ctx.news.length){L.push("News (7 Tage):");ctx.news.forEach(n=>L.push(`- ${n.headline} (${n.source}, ${new Date(n.datetime*1000).toLocaleDateString("de-DE")})`))}
   if(ctx.bt){const b=ctx.bt,fx=x=>x.k?`${x.k} Fälle, Ziel 1 ${f(x.w,0)} %, Stop ${f(x.s,0)} %, Zeitablauf ${f(x.t,0)} %, Ø ${f(x.r,2)} R`:"keine Fälle";
     L.push(`Backtest auf ${b.days} Handelstagen dieser Aktie (Schlusskurs über dem jeweiligen Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage, ohne Gebühren). Szenario A (20-Tage-Hoch): alle ${fx(b.a.all)}; nur mit Trend ${fx(b.a.trend)}. Szenario A2 (5-Tage-Hoch): alle ${fx(b.a2.all)}; nur mit Trend ${fx(b.a2.trend)}`)}
@@ -309,6 +340,19 @@ async function viewStock(t){
       `<tr><td style="text-align:left"><b>Im Plus</b></td>${iw.up.map(z=>`<td>${z==null?"–":f(z,0)+" %"}</td>`).join("")}</tr></table>
       <p class="mut" style="margin:6px 0 0">Kursänderung je Zeitfenster (Zeit New York, in Klammern MEZ im Winter): Vorbörse 04:00–09:30 (10:00–15:30), Eröffnung 09:30–10:30 (15:30–16:30), Mittag 10:30–14:00 (16:30–20:00), Schluss 14:00–16:00 (20:00–22:00), Nachbörse 16:00–20:00 (22:00–02:00). Basis: 5-Minuten-Kerzen der letzten ca. 4 Wochen (Yahoo, inoffiziell). Der heutige Tag kann unvollständig sein.</p></div>`
   }catch(e){html+=`<h2>Zeitfenster (Handelstag)</h2><div class="card mut">Intraday-Daten gerade nicht verfügbar (${esc(e.message)}). Die übrige Analyse funktioniert weiter.</div>`}
+  // Deutscher Handel in EUR (Stuttgart/Frankfurt über Yahoo) + Intraday-Time-Machine
+  try{
+    const x=await fh("intraday_eu",{name:w0?.name||t,symbol:t});if(x.s!=="ok")throw new Error(x.error||"keine Daten");
+    const iw=intradayWindows(x,"Europe/Berlin",WINEU),tm=intradayTM(x);ctx.eu={sym:x.eu_symbol,name:x.eu_name,iw,tm,cur:x.currency};
+    const last5=iw.rows.slice(-5).reverse();
+    html+=`<h2>Deutscher Handel (${esc(x.currency||"EUR")})</h2><div class="card"><div class="mut" style="margin-bottom:8px">Handelsplatz laut Yahoo: <b>${esc(x.eu_symbol)}</b> – ${esc(x.eu_name)}. Letzter Kurs ${f(x.c[x.c.length-1])}. Prüfe kurz, ob das die richtige Aktie ist.</div>
+      <table><tr><th style="text-align:left">Tag</th>${WINEU.map(w=>`<th>${w[0]}</th>`).join("")}</tr>`+
+      last5.map(r=>`<tr><td style="text-align:left">${r.d.slice(5)}</td>${r.w.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`).join("")+
+      `<tr><td style="text-align:left"><b>Ø ${iw.n} T.</b></td>${iw.avg.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr><tr><td style="text-align:left"><b>Im Plus</b></td>${iw.up.map(z=>`<td>${z==null?"–":f(z,0)+" %"}</td>`).join("")}</tr></table>
+      <p class="mut" style="margin:6px 0 0">Zeiten MEZ: Früh 07:30–09:00 (Daten erst ab 08:00), 09–10 Xetra-Start, 10–15:30 Vormittag, US-Start 15:30–16:30, Nachm. 16:30–20:00, Abend 20:00–22:00. Quelle: Yahoo, Handelsplatz Stuttgart bzw. Frankfurt, nicht dein genauer Trade-Republic-Kurs. Vor 08:00 und nach 22:00 gibt es keine Daten.</p>`+
+      (tm?`<h3 style="margin:14px 0 6px">Intraday-Time-Machine</h3><table><tr><th style="text-align:left">Einstieg</th><th>Fälle</th><th>Ziel</th><th>Stop</th><th>Offen</th><th>Ø R</th></tr>${tm.res.map(r=>`<tr><td style="text-align:left">${r.n} Uhr</td><td>${r.k}</td><td>${r.w==null?"–":f(r.w,0)+" %"}</td><td>${r.s==null?"–":f(r.s,0)+" %"}</td><td>${r.t==null?"–":f(r.t,0)+" %"}</td><td>${f(r.r,2)}</td></tr>`).join("")}</table>
+      <p class="mut" style="margin:6px 0 0">Long-Einstieg zur Uhrzeit, Stop ${f(tm.stopP,1)} % und Ziel ${f(tm.tgtP,1)} % (0,4 bzw. 0,6 × Ø Tagesspanne ${f(tm.avgR,1)} %), Ausstieg spätestens 22:00 Uhr. Basis: ${tm.days} Handelstage. Ohne Spread und Gebühren (bei Trade Republic kostet jede Order 1 €, bei kleinen Positionen fällt das ins Gewicht). Das ist eine Basisrate aus wenigen Tagen, keine Prognose.</p>`:`<p class="mut">Für die Time Machine reichen die Intraday-Daten noch nicht (weniger als 8 vollständige Handelstage).</p>`)+`</div>`
+  }catch(e){html+=`<h2>Deutscher Handel (EUR)</h2><div class="card mut">Nicht verfügbar: ${esc(e.message)}</div>`}
   // News
   try{const n=await fh("company-news",{symbol:t,from:day(now-7*86400),to:today});ctx.news=(n||[]).slice(0,8);
     html+=`<h2>News (7 Tage)</h2><div class="card">${(n||[]).slice(0,8).map(x=>`<div style="margin-bottom:10px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.headline)}</a><div class="mut">${esc(x.source)} · ${new Date(x.datetime*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</div></div>`).join("")||"<span class='mut'>Keine News.</span>"}</div>`}catch(e){}
