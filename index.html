@@ -148,10 +148,27 @@ function backtest(d){
     return{all:sum(all),trend:sum(trend)}};
   return{a:run(20),a2:run(5),days:n}}
 
+/* ---------- Zeitfenster aus 5-Minuten-Kerzen (Zeiten New York) ---------- */
+const WIN=[["Vorbörse",240,570],["Eröffnung",570,630],["Mittag",630,840],["Schluss",840,960],["Nachbörse",960,1200]];
+function intradayWindows(x){
+  const fm=new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  const days=new Map();
+  for(let i=0;i<x.t.length;i++){
+    const p=Object.fromEntries(fm.formatToParts(new Date(x.t[i]*1000)).map(q=>[q.type,q.value]));
+    const dk=`${p.year}-${p.month}-${p.day}`,m=(+p.hour)*60+(+p.minute);
+    let dd=days.get(dk);if(!dd){dd=WIN.map(()=>null);days.set(dk,dd)}
+    const k=WIN.findIndex(w=>m>=w[1]&&m<w[2]);if(k<0)continue;
+    const b=dd[k];if(!b)dd[k]={o:x.o[i],c:x.c[i]};else b.c=x.c[i]}
+  const rows=[...days.keys()].sort().map(k=>({d:k,w:days.get(k).map(b=>b?(b.c/b.o-1)*100:null)}));
+  const base=rows.slice(-20);
+  const avg=WIN.map((_,k)=>{const v=base.map(r=>r.w[k]).filter(z=>z!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null});
+  const up=WIN.map((_,k)=>{const v=base.map(r=>r.w[k]).filter(z=>z!=null);return v.length?v.filter(z=>z>0).length/v.length*100:null});
+  return{rows,avg,up,n:base.length}}
+
 /* ---------- Analyse-Prompt für Claude (kostenlos über den eigenen Chat) ---------- */
 async function buildPrompt(ctx,earn){
   const t=ctx.t,q=ctx.q||{},sc=ctx.sc,i=sc&&sc.ind,L=[];
-  L.push("Du bist ein nüchterner, erfahrener Analyst für Swing-Trades. Analysiere die Aktie ausschließlich anhand der folgenden Daten. Erfinde keine Zahlen und benenne Lücken. Gliederung: 1) Lage in 3 Sätzen, 2) Szenarien (bullisch / neutral / bärisch) mit Einstieg, Stop, Ziel und Chance-Risiko-Verhältnis, 3) Einordnung der Earnings (historische Reaktion, nächster Termin), 4) Einordnung der News (relevant oder Rauschen), 5) Wann ein Einstieg sinnvoll ist: konkrete, prüfbare Bedingungen (Kursniveau, Bestätigung per Schlusskurs und Volumen, RSI-Bereich, Abstand zu den nächsten Earnings) und was bis dahin abzuwarten ist, 6) Wann ein Einstieg NICHT sinnvoll ist, 7) Risiken, 8) Checkliste vor der Order als Tabelle (Punkt | erfüllt ja/nein | kurze Begründung): Chance-Risiko-Verhältnis mindestens 2:1; keine Earnings in den nächsten 3 Handelstagen; Trend passt zum Szenario; Bestätigung per Schlusskurs (und Volumen) liegt vor; Stop ist vor dem Einstieg festgelegt und durch ein Kursniveau begründet; die Backtest-Basisrate spricht nicht klar dagegen. Danach ein Gesamturteil in einem Satz: Einstieg jetzt prüfenswert / abwarten / kein Einstieg. Gib die Szenarien in 2) als Tabelle aus (Szenario | Einstieg | Stop | Ziel 1 | Ziel 2 | CRV). Die Backtest-Quote ist eine Basisrate aus wenigen Fällen und keine Wahrscheinlichkeit für den einzelnen Trade; sage das, wenn du sie verwendest. Das ist ein Analyse- und Szenariowerkzeug, keine Anlageberatung.");
+  L.push("Du bist ein nüchterner, erfahrener Analyst für Swing-Trades. Analysiere die Aktie ausschließlich anhand der folgenden Daten. Erfinde keine Zahlen und benenne Lücken. Gliederung: 1) Lage in 3 Sätzen (inkl. auffälliger Muster in den Zeitfenstern des Handelstags), 2) Szenarien (bullisch / neutral / bärisch) mit Einstieg, Stop, Ziel und Chance-Risiko-Verhältnis, 3) Einordnung der Earnings (historische Reaktion, nächster Termin), 4) Einordnung der News (relevant oder Rauschen), 5) Wann ein Einstieg sinnvoll ist: konkrete, prüfbare Bedingungen (Kursniveau, Bestätigung per Schlusskurs und Volumen, RSI-Bereich, Abstand zu den nächsten Earnings) und was bis dahin abzuwarten ist, 6) Wann ein Einstieg NICHT sinnvoll ist, 7) Risiken, 8) Checkliste vor der Order als Tabelle (Punkt | erfüllt ja/nein | kurze Begründung): Chance-Risiko-Verhältnis mindestens 2:1; keine Earnings in den nächsten 3 Handelstagen; Trend passt zum Szenario; Bestätigung per Schlusskurs (und Volumen) liegt vor; Stop ist vor dem Einstieg festgelegt und durch ein Kursniveau begründet; die Backtest-Basisrate spricht nicht klar dagegen. Danach ein Gesamturteil in einem Satz: Einstieg jetzt prüfenswert / abwarten / kein Einstieg. Gib die Szenarien in 2) als Tabelle aus (Szenario | Einstieg | Stop | Ziel 1 | Ziel 2 | CRV). Die Backtest-Quote ist eine Basisrate aus wenigen Fällen und keine Wahrscheinlichkeit für den einzelnen Trade; sage das, wenn du sie verwendest. Das ist ein Analyse- und Szenariowerkzeug, keine Anlageberatung.");
   L.push("");L.push(`DATEN ${t} (Stand ${new Date().toLocaleString("de-DE")}, Tagesdaten)`);
   L.push(`Kurs ${f(q.c)} (${f(q.dp)} %), Vortag ${f(q.pc)}, Tagesspanne ${f(q.l)}–${f(q.h)}`);
   if(i){L.push(`RSI14 ${f(i.r,0)}, ATR14 ${f(i.a)} (${f(i.atrPct,1)} %), SMA20 ${f(i.s20)}, SMA50 ${f(i.s50)}, 20-Tage-Hoch ${f(i.hi20)}, 20-Tage-Tief ${f(i.lo20)}`);
@@ -159,6 +176,10 @@ async function buildPrompt(ctx,earn){
   L.push(earn?`Nächste Earnings: ${earn.date} (in ${earn.days} Tagen, ${earn.hour==="bmo"?"vor Börsenöffnung":earn.hour==="amc"?"nach Börsenschluss":"Zeit unbekannt"})`:"Nächste Earnings: unbekannt");
   if(ctx.rows&&ctx.rows.length){L.push("Kursreaktion bei vergangenen Earnings (Datum | EPS-Überraschung | Gap | Reaktion):");ctx.rows.forEach(r=>L.push(`${r.date} | ${r.sur==null?"–":f(r.sur)+" %"} | ${r.gap==null?"–":f(r.gap)+" %"} | ${f(r.mv)} %`))}
   if(ctx.days&&ctx.days.length){L.push("Letzte Handelstage (Tag | Gap | Tagesbewegung | Spanne | Volumen vs Ø20):");ctx.days.forEach(x=>L.push(x))}
+  if(ctx.iw&&ctx.iw.rows.length){const iw=ctx.iw,nm2=WIN.map(w=>w[0]);
+    L.push("Zeitfenster-Auswertung (Zeit New York; Vorbörse 04:00–09:30, Eröffnung 09:30–10:30, Mittag 10:30–14:00, Schluss 14:00–16:00, Nachbörse 16:00–20:00; Kursänderung je Fenster):");
+    L.push(`Ø der letzten ${iw.n} Tage: `+nm2.map((n,k)=>`${n} ${iw.avg[k]==null?"–":f(iw.avg[k])+" %"} (im Plus ${iw.up[k]==null?"–":f(iw.up[k],0)+" %"})`).join(" | "));
+    L.push("Letzte 5 Tage:");iw.rows.slice(-5).reverse().forEach(r=>L.push(`${r.d.slice(5)}: `+r.w.map((z,k)=>`${nm2[k]} ${z==null?"–":f(z)+" %"}`).join(" | ")))}
   if(ctx.news&&ctx.news.length){L.push("News (7 Tage):");ctx.news.forEach(n=>L.push(`- ${n.headline} (${n.source}, ${new Date(n.datetime*1000).toLocaleDateString("de-DE")})`))}
   if(ctx.bt){const b=ctx.bt,fx=x=>x.k?`${x.k} Fälle, Ziel 1 ${f(x.w,0)} %, Stop ${f(x.s,0)} %, Zeitablauf ${f(x.t,0)} %, Ø ${f(x.r,2)} R`:"keine Fälle";
     L.push(`Backtest auf ${b.days} Handelstagen dieser Aktie (Schlusskurs über dem jeweiligen Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage, ohne Gebühren). Szenario A (20-Tage-Hoch): alle ${fx(b.a.all)}; nur mit Trend ${fx(b.a.trend)}. Szenario A2 (5-Tage-Hoch): alle ${fx(b.a2.all)}; nur mit Trend ${fx(b.a2.trend)}`)}
@@ -275,8 +296,19 @@ async function viewStock(t){
     for(let k=d.c.length-1;k>=Math.max(1,d.c.length-5);k--){
       const gap=(d.o[k]/d.c[k-1]-1)*100,dy=(d.c[k]/d.o[k]-1)*100,rg=(d.h[k]-d.l[k])/d.c[k-1]*100,vr=d.v[k]/vAvg;(ctx.days=ctx.days||[]).push(`${day(d.t[k]).slice(5)} | ${f(gap)} % | ${f(dy)} % | ${f(rg,1)} % | ${f(vr,1)}x`);
       html+=`<tr><td>${day(d.t[k]).slice(5)}</td><td>${pc(gap)}</td><td>${pc(dy)}</td><td>${f(rg,1)} %</td><td>${f(vr,1)}×</td></tr>`}
-    html+=`</table><p class="mut">Zeitfenster-Auswertung (z. B. Vorbörse, Eröffnung, Mittag) folgt mit Intraday-Daten.</p></div>`;
+    html+=`</table></div>`;
   }
+  // Zeitfenster (Intraday, Yahoo über den Proxy)
+  try{
+    const x=await fh("intraday",{symbol:t});if(x.s!=="ok")throw new Error(x.error||"keine Daten");
+    const iw=intradayWindows(x);ctx.iw=iw;
+    const last5=iw.rows.slice(-5).reverse();
+    html+=`<h2>Zeitfenster (Handelstag)</h2><div class="card"><table><tr><th style="text-align:left">Tag</th>${WIN.map(w=>`<th>${w[0]}</th>`).join("")}</tr>`+
+      last5.map(r=>`<tr><td style="text-align:left">${r.d.slice(5)}</td>${r.w.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`).join("")+
+      `<tr><td style="text-align:left"><b>Ø ${iw.n} T.</b></td>${iw.avg.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`+
+      `<tr><td style="text-align:left"><b>Im Plus</b></td>${iw.up.map(z=>`<td>${z==null?"–":f(z,0)+" %"}</td>`).join("")}</tr></table>
+      <p class="mut" style="margin:6px 0 0">Kursänderung je Zeitfenster (Zeit New York, in Klammern MEZ im Winter): Vorbörse 04:00–09:30 (10:00–15:30), Eröffnung 09:30–10:30 (15:30–16:30), Mittag 10:30–14:00 (16:30–20:00), Schluss 14:00–16:00 (20:00–22:00), Nachbörse 16:00–20:00 (22:00–02:00). Basis: 5-Minuten-Kerzen der letzten ca. 4 Wochen (Yahoo, inoffiziell). Der heutige Tag kann unvollständig sein.</p></div>`
+  }catch(e){html+=`<h2>Zeitfenster (Handelstag)</h2><div class="card mut">Intraday-Daten gerade nicht verfügbar (${esc(e.message)}). Die übrige Analyse funktioniert weiter.</div>`}
   // News
   try{const n=await fh("company-news",{symbol:t,from:day(now-7*86400),to:today});ctx.news=(n||[]).slice(0,8);
     html+=`<h2>News (7 Tage)</h2><div class="card">${(n||[]).slice(0,8).map(x=>`<div style="margin-bottom:10px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.headline)}</a><div class="mut">${esc(x.source)} · ${new Date(x.datetime*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</div></div>`).join("")||"<span class='mut'>Keine News.</span>"}</div>`}catch(e){}
