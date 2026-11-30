@@ -22,7 +22,7 @@ input:not([type=checkbox]),textarea{width:100%}textarea{resize:vertical}button{b
 button.sec{background:var(--card);border:1px solid var(--line);color:var(--tx)}
 button.sm{padding:6px 10px;font-size:13px}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;background:none;border-radius:0;color:var(--mut);padding:14px 4px}
+nav button{flex:1;min-width:0;background:none;border-radius:0;color:var(--mut);padding:14px 2px}
 nav button.on{color:var(--tx);border-top:2px solid var(--ac)}
 .tick{font-weight:600}.hide{display:none}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
@@ -41,7 +41,7 @@ a{color:var(--ac)}
 .ev.fav{background:#5b4a14;color:#ffd77a}
 .card.hint{border-color:#f5a623}
 tr[data-t]{cursor:pointer}
-nav button{font-size:13px}
+nav button{font-size:12px}
 .disc{font-size:12px;color:var(--mut);margin-top:16px}
 </style>
 </head>
@@ -275,7 +275,7 @@ function recoveryView(){
 /* ---------- Layout ---------- */
 function shell(){
   $("#app").innerHTML=`<header><h1>Aktien-Tool</h1><button class="sec sm" id="out">Abmelden</button></header><main id="v"></main>
-  <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="journal">Journal</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
+  <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="signals">Signale</button><button data-t="journal">Journal</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
   $("#out").onclick=()=>sb.auth.signOut();
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.t));
   const hm=location.hash.match(/^#\/stock\/([A-Za-z0-9.\-]{1,12})(?:\/(A2?|B))?$/);
@@ -283,7 +283,7 @@ function shell(){
 }
 let stockTrig=null;
 function go(t,arg){tab=t;if(t!=="stock"&&location.hash.startsWith("#/"))history.replaceState(null,"",location.pathname);document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,journal:viewJournal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
+  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,signals:viewSignals,journal:viewJournal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
 
 async function loadWatch(){const {data}=await sb.from("watchlist").select("*").order("created_at");watch=data||[]}
 
@@ -516,6 +516,34 @@ function tradeForm(t,me){
     const {error}=t?await sb.from("trades").update(row).eq("id",t.id):await sb.from("trades").insert(row);
     if(error){$("#jm").textContent=error.message;return}viewJournal()};
   if($("#jd"))$("#jd").onclick=async()=>{if(confirm("Trade löschen?")){await sb.from("trades").delete().eq("id",t.id);viewJournal()}};
+}
+
+/* ---------- Signale (Protokoll aller bestätigten Signale) ---------- */
+let sf={mk:"",kd:"",st:"",src:"",per:""};
+const stLabel={offen:"offen",stop:"Stop",ziel1:"Ziel 1",ziel2:"Ziel 2",abgelaufen:"abgelaufen"};
+async function viewSignals(){
+  $("#v").innerHTML=`<h2 style="margin-top:0">Signale</h2><p class="mut">Alle per Schlusskurs bestätigten Signale, unabhängig von Käufen. Stop 1,5 × ATR, Ziel 1 = 2 × ATR, Ziel 2 = 3 × ATR, max. 20 Handelstage, ab Schlusskurs des Signaltags. „Rückgerechnet" = nachträglich über die letzten Monate berechnet, „Live" = seit Start des Protokolls.</p><div id="sg"></div>`;
+  const {data,error}=await sb.from("signals").select("*").order("signal_date",{ascending:false}).limit(1000);
+  const el=$("#sg");if(error){el.innerHTML=`<span class="dn">${esc(error.message)}</span>`;return}
+  const now=Date.now(),per={"30":30,"90":90};
+  const rows=(data||[]).filter(r=>(!sf.mk||(sf.mk==="ok")===r.market_ok)&&(!sf.kd||r.kind===sf.kd)&&(!sf.src||r.src===sf.src)&&(!sf.st||(sf.st==="open"?!r.closed:r.closed))&&(!sf.per||now-new Date(r.signal_date)<=per[sf.per]*864e5));
+  const stat=a=>{const n=a.length,c=a.filter(x=>x.closed),t1=a.filter(x=>x.status==="ziel1"||x.status==="ziel2"),sp=a.filter(x=>x.status==="stop"),av=k=>n?a.reduce((s,x)=>s+(+x[k]||0),0)/n:null;
+    return {n,open:n-c.length,t1:t1.length,sp:sp.length,t2:a.filter(x=>x.status==="ziel2").length,zone:a.filter(x=>x.zone_hit).length,up:av("max_up"),dn:av("max_dn"),last:av("last_pct")}};
+  const line=(l,s)=>`<tr><td style="text-align:left">${l}</td><td>${s.n}</td><td>${s.n?f(s.t1/s.n*100,0)+" %":"–"}</td><td>${s.n?f(s.sp/s.n*100,0)+" %":"–"}</td><td>${s.n?f(s.zone/s.n*100,0)+" %":"–"}</td><td>${s.up==null?"–":pc(s.up)}</td><td>${s.dn==null?"–":pc(s.dn)}</td></tr>`;
+  const ok=rows.filter(r=>r.market_ok),bad=rows.filter(r=>!r.market_ok);
+  el.innerHTML=`<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">
+    <select id="gm"><option value="">Markt: alle</option><option value="ok" ${sf.mk==="ok"?"selected":""}>Markt stark (über SMA50)</option><option value="bad" ${sf.mk==="bad"?"selected":""}>Markt schwach</option></select>
+    <select id="gk"><option value="">A + A2</option><option value="A" ${sf.kd==="A"?"selected":""}>A (20-Tage-Hoch)</option><option value="A2" ${sf.kd==="A2"?"selected":""}>A2 (5-Tage-Hoch)</option></select>
+    <select id="gs"><option value="">Offen + beendet</option><option value="open" ${sf.st==="open"?"selected":""}>Nur offen</option><option value="closed" ${sf.st==="closed"?"selected":""}>Nur beendet</option></select>
+    <select id="gr"><option value="">Rückgerechnet + Live</option><option value="live" ${sf.src==="live"?"selected":""}>Nur Live</option><option value="backfill" ${sf.src==="backfill"?"selected":""}>Nur rückgerechnet</option></select>
+    <select id="gp"><option value="">Alle Zeiträume</option><option value="30" ${sf.per==="30"?"selected":""}>30 Tage</option><option value="90" ${sf.per==="90"?"selected":""}>90 Tage</option></select></div></div>
+    <div class="card" style="overflow-x:auto"><table><tr><th style="text-align:left"></th><th>Anzahl</th><th>Ziel 1</th><th>Stop</th><th>Zone</th><th>Ø max ↑</th><th>Ø max ↓</th></tr>${line("<b>Alle</b>",stat(rows))}${line("Markt stark",stat(ok))}${line("Markt schwach",stat(bad))}</table>
+    <p class="mut" style="margin:6px 0 0">Ziel 1 / Stop = Anteil der Signale, die zuerst Ziel 1 bzw. den Stop erreichten (die übrigen sind offen oder abgelaufen). Zone = Kurs ist später in die Einstiegsrange zurückgekommen. Max ↑/↓ = größte Bewegung nach oben/unten seit dem Signal. Keine Gebühren, kein Spread.</p></div>
+    <div style="overflow-x:auto"><table><tr><th style="text-align:left">Datum</th><th style="text-align:left">Aktie</th><th>Art</th><th>Schluss</th><th>Status</th><th>Max ↑</th><th>Max ↓</th><th>Jetzt</th></tr>
+    ${rows.slice(0,300).map(r=>`<tr data-t="${esc(r.ticker)}" style="cursor:pointer"><td style="text-align:left">${esc(new Date(r.signal_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td style="text-align:left"><b>${esc(r.ticker.replace(".DE",""))}</b>${r.market_ok?"":` <span class="mut">(Markt schwach)</span>`}</td><td>${esc(r.kind)}</td><td>${f(r.close)}</td><td>${r.status==="ziel1"||r.status==="ziel2"?`<span class="up">${stLabel[r.status]}</span>`:r.status==="stop"?`<span class="dn">Stop</span>`:`<span class="mut">${esc(stLabel[r.status]||r.status)}</span>`}${r.closed?"":` · ${r.days} T.`}</td><td>${pc(+r.max_up)}</td><td>${pc(+r.max_dn)}</td><td>${pc(+r.last_pct)}</td></tr>`).join("")||`<tr><td colspan="8" class="mut">Noch keine Signale.</td></tr>`}</table></div>`;
+  const rf=()=>{sf={mk:$("#gm").value,kd:$("#gk").value,st:$("#gs").value,src:$("#gr").value,per:$("#gp").value};viewSignals()};
+  ["gm","gk","gs","gr","gp"].forEach(i=>$("#"+i).onchange=rf);
+  el.querySelectorAll("tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
 }
 
 /* ---------- Status / Diagnose ---------- */
