@@ -431,9 +431,17 @@ function viewNotes(){$("#v").innerHTML=`<h2 style="margin-top:0">Notizen</h2><p 
 
 /* ---------- Status / Diagnose ---------- */
 async function viewDiag(){
-  $("#v").innerHTML=`<h2>Konto</h2><div class="card"><p class="mut" style="margin-top:0">Passwort ändern (mindestens 8 Zeichen)</p><input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password"><div style="height:8px"></div><button id="sv">Passwort speichern</button><p id="pm" class="mut"></p></div><div id="dg"></div>`;
+  $("#v").innerHTML=`<h2>Konto</h2><div class="card"><p class="mut" style="margin-top:0">Passwort ändern (mindestens 8 Zeichen)</p><input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password"><div style="height:8px"></div><button id="sv">Passwort speichern</button><p id="pm" class="mut"></p></div><h2>Telegram</h2><div class="card"><p class="mut" style="margin-top:0" id="tgi">Alarme kommen später über den Telegram-Bot. Tippe zuerst im Bot auf „Start", dann hier auf „Chats suchen" und wähle deinen Chat.</p><button id="tgs">Chats suchen</button><div id="tgl" style="margin-top:10px"></div></div><div id="dg"></div>`;
   $("#sv").onclick=async()=>{const v=$("#np").value;if(v.length<8){$("#pm").textContent="Mindestens 8 Zeichen.";return}
     const {error}=await sb.auth.updateUser({password:v});$("#pm").textContent=error?error.message:"Passwort geändert.";if(!error)$("#np").value=""};
+  $("#tgs").onclick=async()=>{const L=$("#tgl");L.textContent="Suche…";
+    try{const r=await fh("telegram_chats",{t:Date.now()});
+      $("#tgi").innerHTML=`Bot: <b>@${esc(r.bot)}</b>. ${r.linked?"Dein Konto ist mit einem Telegram-Chat verknüpft.":"Dein Konto ist noch nicht verknüpft."}`;
+      L.innerHTML=r.chats.length?r.chats.map(c=>`<div class="row" style="gap:8px;margin-bottom:6px"><span style="flex:1">${esc(c.name||"Chat")}${c.username?` <span class="mut">@${esc(c.username)}</span>`:""}${c.id===r.linked?" ✓":""}</span><button class="sm" data-id="${c.id}">Das bin ich</button></div>`).join(""):`<span class="mut">Noch kein Chat gefunden. Tippe im Bot auf „Start" und versuche es erneut.</span>`;
+      L.querySelectorAll("button[data-id]").forEach(b=>b.onclick=async()=>{b.disabled=true;
+        try{await fh("telegram_link",{chat_id:b.dataset.id,t:Date.now()});L.innerHTML="<span class='up'>Verknüpft. Du solltest gleich eine Nachricht im Bot bekommen.</span>"}
+        catch(e){L.innerHTML=`<span class="dn">${esc(e.message)}</span>`}})}
+    catch(e){L.innerHTML=`<span class="dn">${esc(e.message)}</span>`}};
   $("#dg").innerHTML=`<h2>Datenstatus</h2><div class="card"><p class="mut">Prüft, welche Daten (Finnhub, Twelve Data) verfügbar sind.</p><button id="run">Diagnose starten</button><pre id="o"></pre></div>`;
   $("#run").onclick=async()=>{$("#o").textContent="Läuft…";
     try{const r=await fh("diagnose",{});$("#o").textContent=Object.entries(r).map(([k,v])=>`${v.status===200?"✅":"❌"} ${k}  (HTTP ${v.status})\n   ${String(v.sample).slice(0,110).replace(/\n/g," ")}`).join("\n\n")}
