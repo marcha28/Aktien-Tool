@@ -193,13 +193,41 @@ function intradayTM(x){
   return{res,avgR,stopP,tgtP,days:full.length}}
 
 /* ---------- Analyse-Prompt für Claude (kostenlos über den eigenen Chat) ---------- */
+async function marketCtx(d){
+  let sp=null;const key="spy_c",T=30*60*1000;
+  try{const c=JSON.parse(sessionStorage.getItem(key)||"null");if(c&&Date.now()-c.at<T)sp=c.d}catch(e){}
+  if(!sp){const r=await fh("candles",{symbol:"SPY"});if(r.s!=="ok")throw new Error(r.error||"SPY nicht verfügbar");sp={c:r.c};try{sessionStorage.setItem(key,JSON.stringify({at:Date.now(),d:sp}))}catch(e){}}
+  const c=sp.c,n=c.length,last=c[n-1],s50=sma(c,50)[n-1],s200=sma(c,200)[n-1],ret=(a,k)=>a.length>k?(a[a.length-1]/a[a.length-1-k]-1)*100:null;
+  const m={last,s50,s200,r20:ret(c,20),r60:ret(c,60),trend:s50==null?"unklar":last>s50&&(s200==null||s50>s200)?"aufwärts":last<s50&&(s200!=null&&s50<s200)?"abwärts":"gemischt"};
+  if(d){m.a20=ret(d.c,20);m.a60=ret(d.c,60);m.rs20=m.a20!=null&&m.r20!=null?m.a20-m.r20:null;m.rs60=m.a60!=null&&m.r60!=null?m.a60-m.r60:null}
+  return m}
 async function buildPrompt(ctx,earn){
   const t=ctx.t,q=ctx.q||{},sc=ctx.sc,i=sc&&sc.ind,L=[];
-  L.push("Du bist ein nüchterner, erfahrener Analyst für Swing-Trades. Analysiere die Aktie ausschließlich anhand der folgenden Daten. Erfinde keine Zahlen und benenne Lücken. Gliederung: 1) Lage in 3 Sätzen (inkl. auffälliger Muster in den Zeitfenstern des Handelstags), 2) Szenarien (bullisch / neutral / bärisch) mit Einstieg, Stop, Ziel und Chance-Risiko-Verhältnis, 3) Einordnung der Earnings (historische Reaktion, nächster Termin), 4) Einordnung der News (relevant oder Rauschen), 5) Wann ein Einstieg sinnvoll ist: konkrete, prüfbare Bedingungen (Kursniveau, Bestätigung per Schlusskurs und Volumen, RSI-Bereich, Abstand zu den nächsten Earnings) und was bis dahin abzuwarten ist, 6) Wann ein Einstieg NICHT sinnvoll ist, 7) Risiken, 8) Checkliste vor der Order als Tabelle (Punkt | erfüllt ja/nein | kurze Begründung): Chance-Risiko-Verhältnis mindestens 2:1; keine Earnings in den nächsten 3 Handelstagen; Trend passt zum Szenario; Bestätigung per Schlusskurs (und Volumen) liegt vor; Stop ist vor dem Einstieg festgelegt und durch ein Kursniveau begründet; die Backtest-Basisrate spricht nicht klar dagegen. Danach ein Gesamturteil in einem Satz: Einstieg jetzt prüfenswert / abwarten / kein Einstieg. Gib die Szenarien in 2) als Tabelle aus (Szenario | Einstieg | Stop | Ziel 1 | Ziel 2 | CRV). Die Backtest-Quote ist eine Basisrate aus wenigen Fällen und keine Wahrscheinlichkeit für den einzelnen Trade; sage das, wenn du sie verwendest. Das ist ein Analyse- und Szenariowerkzeug, keine Anlageberatung.");
+  L.push(["Du bist ein nüchterner, erfahrener Analyst für Swing-Trades (Haltedauer Tage bis wenige Wochen). Analysiere die Aktie ausschließlich anhand der DATEN unten. Erfinde keine Zahlen, benenne Lücken. Schreibe knapp und konkret.",
+"",
+"AUFBAU DER ANTWORT",
+"0) KURZFASSUNG (maximal 4 Zeilen, ganz oben): Urteil (Einstieg jetzt prüfenswert / abwarten / kein Einstieg), bevorzugtes Szenario mit Einstieg, Stop und Ziel, wichtigster Grund, wichtigster Risikopunkt.",
+"1) Marktumfeld und relative Stärke: Passt der Gesamtmarkt (SPY-Trend) zu einem Long-Einstieg? Läuft die Aktie stärker oder schwächer als der Markt? Ein Long gegen einen klar fallenden Markt oder bei relativer Schwäche ist ein Warnsignal.",
+"2) Lage in 3 Sätzen (Trend, Level, RSI, Volumen).",
+"3) Szenarien als Tabelle (Szenario | Einstieg | Stop | Ziel 1 | Ziel 2 | CRV). Prüfe die regelbasierten Szenarien der App kritisch und nenne bessere Level, falls sie nicht passen.",
+"4) Earnings: historische Reaktion, nächster Termin, Konsequenz für Einstieg und Haltedauer.",
+"5) News nach diesem Raster, je Meldung eine Zeile: neu oder schon eingepreist? Katalysator oder Rauschen? Betrifft sie die Firma oder den ganzen Markt/Sektor? Wirkungsdauer (Stunden, Tage, Wochen)? Hat der Kurs sie bestätigt (Richtung und Volumen passen) oder nicht? Danach ein Gesamturteil zu den News (stützend / neutral / gegen den Trade). Markiere Meldungen, die nur Wiederholung oder Kommentar sind, als Rauschen.",
+"6) Wann ein Einstieg sinnvoll ist: konkrete, prüfbare Bedingungen (Kursniveau, Bestätigung per Schlusskurs und Volumen, RSI-Bereich, Abstand zu Earnings) und was bis dahin abzuwarten ist.",
+"7) Wann ein Einstieg NICHT sinnvoll ist.",
+"8) Offene Position: Falls unter DATEN eigene Trades zu dieser Aktie stehen, bewerte jeden offenen Trade: halten, Stop nachziehen (auf welches Level), Teilgewinn oder aussteigen, jeweils mit Begründung. Ohne Trades diesen Punkt weglassen.",
+"9) Daytrade-Einschätzung nur, wenn Zeitfenster-Daten vorhanden sind, getrennt vom Swing-Trade: Welches Fenster ist statistisch auffällig, wie belastbar ist das (Stichprobe!), und was kosten Spread und Gebühren (bei Trade Republic ca. 1 € pro Order) im Verhältnis zur erwarteten Bewegung bei kleiner Positionsgröße? Sage klar, wenn es sich nicht lohnt.",
+"10) Risiken.",
+"11) Checkliste vor der Order als Tabelle (Punkt | erfüllt ja/nein | kurze Begründung): CRV mindestens 2:1; keine Earnings in den nächsten 3 Handelstagen; Trend passt zum Szenario; Marktumfeld passt; Aktie nicht relativ schwach; Bestätigung per Schlusskurs und Volumen liegt vor; Stop vor dem Einstieg festgelegt und durch ein Kursniveau begründet; News nicht gegen den Trade; Backtest-Basisrate spricht nicht klar dagegen.",
+"",
+"HINWEISE: Die Backtest-Quote ist eine Basisrate aus wenigen Fällen und keine Wahrscheinlichkeit für den einzelnen Trade; sage das, wenn du sie verwendest. Das ist ein Analyse- und Szenariowerkzeug, keine Anlageberatung."].join("\n"));
+  if(ctx.trigger)L.push("\nAUSLÖSER DIESER ANALYSE: "+ctx.trigger+" Prüfe zuerst, ob das Signal nach dem News-Raster und dem Marktumfeld wirklich trägt.");
   L.push("");L.push(`DATEN ${t} (Stand ${new Date().toLocaleString("de-DE")}, Tagesdaten)`);
   L.push(`Kurs ${f(q.c)} (${f(q.dp)} %), Vortag ${f(q.pc)}, Tagesspanne ${f(q.l)}–${f(q.h)}`);
   if(i){L.push(`RSI14 ${f(i.r,0)}, ATR14 ${f(i.a)} (${f(i.atrPct,1)} %), SMA20 ${f(i.s20)}, SMA50 ${f(i.s50)}, 20-Tage-Hoch ${f(i.hi20)}, 20-Tage-Tief ${f(i.lo20)}`);
     L.push("Widerstände: "+(i.lv.res.slice(0,3).map(x=>f(x)).join(", ")||"–")+" | Unterstützungen: "+(i.lv.sup.slice(0,3).map(x=>f(x)).join(", ")||"–"))}
+  if(ctx.mkt){const m=ctx.mkt;L.push(`Marktumfeld: SPY ${f(m.last)}, SMA50 ${f(m.s50)}, SMA200 ${f(m.s200)}, Trend ${m.trend}, SPY 20 Tage ${f(m.r20)} %, 60 Tage ${f(m.r60)} %. Aktie 20 Tage ${f(m.a20)} %, 60 Tage ${f(m.a60)} %; relative Stärke vs SPY: 20 Tage ${f(m.rs20)} Punkte, 60 Tage ${f(m.rs60)} Punkte`)}
+  else L.push("Marktumfeld: nicht verfügbar");
+  if(ctx.trades&&ctx.trades.length){L.push("Trades im Journal zu dieser Aktie (Wer | Status | Einstieg | Größe | Stop | Ziel | Setup):");ctx.trades.forEach(x=>L.push(`${nm(x.author)} | ${x.exit_price==null?"OFFEN seit "+x.entry_date:"geschlossen bei "+f(x.exit_price)}| ${f(x.entry_price)} | ${x.size} ${x.size_unit} | ${x.stop==null?"–":f(x.stop)} | ${x.target==null?"–":f(x.target)} | ${x.setup||"–"}`))}
   L.push(earn?`Nächste Earnings: ${earn.date} (in ${earn.days} Tagen, ${earn.hour==="bmo"?"vor Börsenöffnung":earn.hour==="amc"?"nach Börsenschluss":"Zeit unbekannt"})`:"Nächste Earnings: unbekannt");
   if(ctx.rows&&ctx.rows.length){L.push("Kursreaktion bei vergangenen Earnings (Datum | EPS-Überraschung | Gap | Reaktion):");ctx.rows.forEach(r=>L.push(`${r.date} | ${r.sur==null?"–":f(r.sur)+" %"} | ${r.gap==null?"–":f(r.gap)+" %"} | ${f(r.mv)} %`))}
   if(ctx.days&&ctx.days.length){L.push("Letzte Handelstage (Tag | Gap | Tagesbewegung | Spanne | Volumen vs Ø20):");ctx.days.forEach(x=>L.push(x))}
@@ -247,13 +275,13 @@ function recoveryView(){
 /* ---------- Layout ---------- */
 function shell(){
   $("#app").innerHTML=`<header><h1>Aktien-Tool</h1><button class="sec sm" id="out">Abmelden</button></header><main id="v"></main>
-  <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
+  <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="journal">Journal</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
   $("#out").onclick=()=>sb.auth.signOut();
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.t));
   go(tab);
 }
 function go(t,arg){tab=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
+  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,journal:viewJournal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
 
 async function loadWatch(){const {data}=await sb.from("watchlist").select("*").order("created_at");watch=data||[]}
 
@@ -343,6 +371,10 @@ async function viewStock(t){
       html+=`<tr><td>${day(d.t[k]).slice(5)}</td><td>${pc(gap)}</td><td>${pc(dy)}</td><td>${f(rg,1)} %</td><td>${f(vr,1)}×</td></tr>`}
     html+=`</table></div>`;
   }
+  // Marktumfeld + relative Stärke (SPY)
+  try{const m=await marketCtx(d);ctx.mkt=m;
+    html+=`<h2>Marktumfeld</h2><div class="card"><span class="tag">SPY-Trend: ${esc(m.trend)}</span><span class="tag">SPY 20 T. ${pc(m.r20)}</span><span class="tag">SPY 60 T. ${pc(m.r60)}</span>${m.rs20==null?"":`<div style="margin-top:8px">Relative Stärke ${esc(t)} vs. SPY: 20 Tage <b>${pc(m.rs20)}</b> · 60 Tage <b>${pc(m.rs60)}</b></div>`}<p class="mut" style="margin:6px 0 0">SPY ${f(m.last)} · SMA50 ${f(m.s50)} · SMA200 ${f(m.s200)}. Positive Werte = Aktie läuft besser als der Gesamtmarkt.</p></div>`
+  }catch(e){html+=`<h2>Marktumfeld</h2><div class="card mut">Nicht verfügbar: ${esc(e.message)}</div>`}
   // Zeitfenster (Intraday, Yahoo über den Proxy)
   try{
     const x=await fh("intraday",{symbol:t});if(x.s!=="ok")throw new Error(x.error||"keine Daten");
@@ -373,6 +405,7 @@ async function viewStock(t){
   html+=`<p class="disc">Regelbasierte Szenarien auf Basis von Tagesdaten. Keine Anlageberatung, keine Kauf- oder Verkaufsempfehlung.</p>`;
   $("#body").innerHTML=`<div class="row" style="margin-bottom:6px;gap:8px"><button id="cp">Analyse-Prompt kopieren</button><button id="op" class="sec">In Claude öffnen</button></div><p id="cpm" class="mut" style="margin:0 0 10px">Kopiert alle Daten dieser Aktie als fertigen Auftrag für einen Claude-Chat.</p>`+html+`<h2>Notizen</h2><div id="nz"></div>`;
   renderNotes($("#nz"),t);
+  try{const {data:tr}=await sb.from("trades").select("*").eq("ticker",t).order("entry_date",{ascending:false}).limit(20);ctx.trades=tr||[]}catch(e){}
   buildPrompt(ctx,earn).then(x=>{ctx.prompt=x});
   const copy=()=>{if(!ctx.prompt){$("#cpm").textContent="Noch nicht bereit, bitte kurz warten.";return false}
     navigator.clipboard.writeText(ctx.prompt).then(()=>{$("#cpm").textContent="Kopiert. Füge den Text jetzt in einen Claude-Chat ein."}).catch(()=>{prompt("Text markieren und kopieren:",ctx.prompt)});return true};
@@ -428,6 +461,58 @@ async function renderNotes(el,ticker){
   el.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>go("stock",b.dataset.t));
 }
 function viewNotes(){$("#v").innerHTML=`<h2 style="margin-top:0">Notizen</h2><p class="mut">Alle Notizen sind für euch beide sichtbar. Löschen kann jeder nur die eigenen.</p><div id="nz"></div>`;renderNotes($("#nz"),null)}
+
+/* ---------- Journal ---------- */
+const tcalc=t=>{const e=+t.entry_price,x=t.exit_price==null?null:+t.exit_price,s=t.stop==null?null:+t.stop,z=+t.size;
+  const pos=t.size_unit==="€"?z:z*e,pct=x==null?null:(x-e)/e*100,eur=x==null?null:(t.size_unit==="€"?z*(x/e-1):z*(x-e)),r=x!=null&&s!=null&&s<e?(x-e)/(e-s):null;
+  return {pos,pct,eur,r,open:x==null}};
+const f2=(v,d=2)=>v==null||isNaN(v)?"–":Number(v).toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
+let jf={who:"",tk:"",st:"",su:"",per:""};
+async function loadTrades(){const {data,error}=await sb.from("trades").select("*").order("entry_date",{ascending:false}).order("created_at",{ascending:false}).limit(500);return {data:data||[],error}}
+async function viewJournal(){
+  $("#v").innerHTML=`<h2 style="margin-top:0">Journal</h2><div id="jb"></div>`;
+  const {data,error}=await loadTrades(),me=session?.user?.id,el=$("#jb");
+  const who=[...new Map(data.map(t=>[t.user_id,t.author])).entries()];
+  const setups=[...new Set(data.map(t=>t.setup).filter(Boolean))];
+  const now=Date.now(),per={"7":7,"30":30,"90":90};
+  const rows=data.filter(t=>(!jf.who||t.user_id===jf.who)&&(!jf.tk||t.ticker.includes(jf.tk.toUpperCase()))&&(!jf.st||(jf.st==="open")===(t.exit_price==null))&&(!jf.su||t.setup===jf.su)&&(!jf.per||now-new Date(t.entry_date)<=per[jf.per]*864e5));
+  const cl=rows.filter(t=>t.exit_price!=null).map(t=>({t,c:tcalc(t)})),w=cl.filter(x=>x.c.pct>0).length,rs=cl.filter(x=>x.c.r!=null).map(x=>x.c.r);
+  const sum=cl.reduce((a,x)=>a+x.c.eur,0),op=rows.length-cl.length;
+  el.innerHTML=`<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">
+    <select id="fw"><option value="">Alle Personen</option>${who.map(([id,a])=>`<option value="${esc(id)}" ${jf.who===id?"selected":""}>${esc(nm(a))}</option>`).join("")}</select>
+    <select id="fs"><option value="">Offen + geschlossen</option><option value="open" ${jf.st==="open"?"selected":""}>Nur offen</option><option value="closed" ${jf.st==="closed"?"selected":""}>Nur geschlossen</option></select>
+    <select id="fu"><option value="">Alle Setups</option>${setups.map(s=>`<option ${jf.su===s?"selected":""}>${esc(s)}</option>`).join("")}</select>
+    <select id="fp"><option value="">Alle Zeiträume</option><option value="7" ${jf.per==="7"?"selected":""}>7 Tage</option><option value="30" ${jf.per==="30"?"selected":""}>30 Tage</option><option value="90" ${jf.per==="90"?"selected":""}>90 Tage</option></select>
+    <input id="ft" placeholder="Aktie" value="${esc(jf.tk)}" style="max-width:110px"></div></div>
+    <div class="card"><b>${rows.length}</b> Trades · ${op} offen · Trefferquote <b>${cl.length?f2(w/cl.length*100,0)+" %":"–"}</b> · Ø R <b>${rs.length?f2(rs.reduce((a,b)=>a+b,0)/rs.length):"–"}</b> · Ergebnis <b class="${sum>=0?"up":"dn"}">${f2(sum)} €</b></div>
+    <button id="jn">+ Neuer Trade</button><div id="jform"></div>
+    <div style="overflow-x:auto;margin-top:10px"><table><tr><th>Wer</th><th>Aktie</th><th>Einstieg</th><th>Größe</th><th>Stop/Ziel</th><th>Status</th></tr>
+    ${rows.map(t=>{const c=tcalc(t);return `<tr data-id="${esc(t.id)}" style="cursor:pointer"><td>${esc(nm(t.author))}</td><td><b>${esc(t.ticker)}</b>${t.setup?`<br><span class="mut">${esc(t.setup)}</span>`:""}</td><td>${f2(t.entry_price)}<br><span class="mut">${esc(new Date(t.entry_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</span></td><td>${f2(t.size,t.size_unit==="€"?0:2)} ${esc(t.size_unit)}</td><td>${f2(t.stop)}<br>${f2(t.target)}</td><td>${c.open?`<span class="tag">offen</span>`:`<span class="${c.pct>=0?"up":"dn"}">${f2(c.pct,1)} %</span><br><span class="mut">${c.r!=null?f2(c.r)+" R":""}</span>`}</td></tr>`}).join("")||`<tr><td colspan="6" class="mut">${error?esc(error.message):"Keine Trades."}</td></tr>`}</table></div>`;
+  const rf=()=>{jf={who:$("#fw").value,st:$("#fs").value,su:$("#fu").value,per:$("#fp").value,tk:$("#ft").value.trim()};viewJournal()};
+  ["fw","fs","fu","fp"].forEach(i=>$("#"+i).onchange=rf);$("#ft").onchange=rf;
+  $("#jn").onclick=()=>tradeForm(null);
+  el.querySelectorAll("tr[data-id]").forEach(r=>r.onclick=()=>tradeForm(data.find(t=>t.id===r.dataset.id),me));
+}
+function tradeForm(t,me){
+  const own=!t||t.user_id===me,v=k=>t&&t[k]!=null?esc(t[k]):"";
+  $("#jform").innerHTML=`<div class="card" style="margin-top:10px"><b>${t?(own?"Trade bearbeiten":esc(t.ticker)+" · "+esc(nm(t.author)))+"":"Neuer Trade"}</b>
+   <div class="row" style="gap:6px;margin-top:8px"><input id="tk" placeholder="Ticker" value="${v("ticker")}"><input id="ed" type="date" value="${t?t.entry_date:new Date().toISOString().slice(0,10)}"></div>
+   <div class="row" style="gap:6px;margin-top:6px"><input id="ep" type="number" step="any" inputmode="decimal" placeholder="Einstiegskurs" value="${v("entry_price")}"><input id="sz" type="number" step="any" inputmode="decimal" placeholder="Größe" value="${v("size")}"><select id="su"><option ${t?.size_unit!=="€"?"selected":""}>Stück</option><option ${t?.size_unit==="€"?"selected":""}>€</option></select></div>
+   <div class="row" style="gap:6px;margin-top:6px"><input id="sp" type="number" step="any" inputmode="decimal" placeholder="Stop" value="${v("stop")}"><input id="tg" type="number" step="any" inputmode="decimal" placeholder="Ziel" value="${v("target")}"></div>
+   <select id="se" style="margin-top:6px">${["","A Ausbruch","A2 Kurzfristig","B Rücksetzer","B Unterstützung","Daytrade","Bauchgefühl"].map(s=>`<option ${t?.setup===s?"selected":""} value="${s}">${s||"Setup (optional)"}</option>`).join("")}</select>
+   <textarea id="rs" rows="2" placeholder="Grund / Notiz" style="margin-top:6px">${t?.reason?esc(t.reason):""}</textarea>
+   <div class="row" style="gap:6px;margin-top:6px"><input id="xp" type="number" step="any" inputmode="decimal" placeholder="Ausstiegskurs (leer = offen)" value="${v("exit_price")}"><input id="xd" type="date" value="${t?.exit_date||""}"></div>
+   <div style="margin-top:8px;display:flex;gap:6px"><button id="js" ${own?"":"disabled"}>Speichern</button>${t&&own?`<button class="sec" id="jd">Löschen</button>`:""}<button class="sec" id="jc">Schließen</button><button class="sec" id="jo" ${t?"":"style=\"display:none\""}>Analyse</button></div><p id="jm" class="mut"></p></div>`;
+  const n=id=>$("#"+id).value.trim(),num=id=>n(id)===""?null:parseFloat(n(id).replace(",","."));
+  $("#jc").onclick=()=>$("#jform").innerHTML="";
+  if(t)$("#jo").onclick=()=>go("stock",t.ticker);
+  $("#js").onclick=async()=>{
+    const row={ticker:n("tk").toUpperCase(),entry_date:n("ed"),entry_price:num("ep"),size:num("sz"),size_unit:$("#su").value,stop:num("sp"),target:num("tg"),setup:n("se")||null,reason:n("rs")||null,exit_price:num("xp"),exit_date:num("xp")==null?null:(n("xd")||new Date().toISOString().slice(0,10))};
+    if(!row.ticker||!row.entry_price||!row.size){$("#jm").textContent="Ticker, Einstiegskurs und Größe sind nötig.";return}
+    const {error}=t?await sb.from("trades").update(row).eq("id",t.id):await sb.from("trades").insert(row);
+    if(error){$("#jm").textContent=error.message;return}viewJournal()};
+  if($("#jd"))$("#jd").onclick=async()=>{if(confirm("Trade löschen?")){await sb.from("trades").delete().eq("id",t.id);viewJournal()}};
+}
 
 /* ---------- Status / Diagnose ---------- */
 async function viewDiag(){
