@@ -278,9 +278,11 @@ function shell(){
   <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="journal">Journal</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
   $("#out").onclick=()=>sb.auth.signOut();
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.t));
-  go(tab);
+  const hm=location.hash.match(/^#\/stock\/([A-Za-z0-9.\-]{1,12})(?:\/(A2?|B))?$/);
+  if(hm){stockTrig=hm[2]||null;go("stock",hm[1].toUpperCase())}else go(tab);
 }
-function go(t,arg){tab=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
+let stockTrig=null;
+function go(t,arg){tab=t;if(t!=="stock"&&location.hash.startsWith("#/"))history.replaceState(null,"",location.pathname);document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
   ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,journal:viewJournal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
 
 async function loadWatch(){const {data}=await sb.from("watchlist").select("*").order("created_at");watch=data||[]}
@@ -314,6 +316,7 @@ async function search(){
 async function viewStock(t){
   if(!watch.length)await loadWatch();
   const w0=watch.find(x=>x.ticker===t);
+  try{history.replaceState(null,"","#/stock/"+t)}catch(e){}
   $("#v").innerHTML=`<div class="row"><button class="sec sm" id="back">← Zurück</button>${w0?`<button class="sec sm" id="rm">Entfernen</button>`:""}</div><h2 style="margin-top:12px">${esc(t)} ${w0?`<button class="star" id="fv">${w0.favorite?"★":"☆"}</button>`:""} <span class="mut" style="font-weight:400">${esc(w0?.name||"")}</span></h2><div id="q" class="mut">Lade…</div><div id="chart"></div><div id="body"></div>`;
   $("#back").onclick=()=>go("watch");
   if($("#fv"))$("#fv").onclick=async()=>{await toggleFav(w0);$("#fv").textContent=w0.favorite?"★":"☆"};
@@ -321,6 +324,7 @@ async function viewStock(t){
   const now=Math.floor(Date.now()/1000),yr=now-400*86400;
   const day=ts=>new Date(ts*1000).toISOString().slice(0,10);
   let q,candles,candleErr=null;const ctx={t};
+  if(stockTrig){ctx.trigger=({A:"Alarm: Ausbruch über das 20-Tage-Hoch (Szenario A) mit erhöhtem Volumen.",A2:"Alarm: kurzfristiger Ausbruch über das 5-Tage-Hoch (Szenario A2) mit erhöhtem Volumen.",B:"Alarm: Rücksetzer/Unterstützung (Szenario B)."})[stockTrig]||null;stockTrig=null}
   try{q=await fh("quote",{symbol:t});ctx.q=q;$("#q").innerHTML=`${f(q.c)} ${pc(q.dp)} <span class="mut"> · Vortag ${f(q.pc)} · Tag ${f(q.l)}–${f(q.h)}</span>`}catch(e){$("#q").innerHTML=`<span class="dn">${esc(e.message)}</span>`}
   try{candles=await fh("candles",{symbol:t});if(candles.s!=="ok")throw new Error(candles.error||"Keine Tageskerzen geliefert")}
   catch(e){candleErr=e.message;candles=null}
