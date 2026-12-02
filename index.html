@@ -57,7 +57,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const f=(n,d=2)=>n==null||isNaN(n)?"–":Number(n).toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
 const pc=n=>n==null||isNaN(n)?"–":`<span class="${n>=0?"up":"dn"}">${n>=0?"+":""}${f(n)} %</span>`;
-let session=null,watch=[],tab="watch",cache={};
+let session=null,watch=[],tab="watch",cache={},searchName={};
 
 /* ---------- Finnhub über Edge Function ---------- */
 async function fh(path,params={}){
@@ -308,8 +308,9 @@ async function viewWatch(fav=false){
 async function search(){
   const q=$("#q").value.trim();if(!q)return;
   try{const r=await fh("search",{q});const items=(r.result||[]).filter(x=>!x.symbol.includes(".")||/\.DE$/.test(x.symbol)).slice(0,8);
-    $("#res").innerHTML=items.map(x=>`<div class="card row"><div><span class="tick">${esc(x.symbol)}</span> <span class="mut">${esc(x.description)}</span></div><button class="sm" data-s="${esc(x.symbol)}" data-n="${esc(x.description)}">Hinzufügen</button></div>`).join("")||`<p class="mut">Nichts gefunden.</p>`;
-    $("#res").querySelectorAll("button").forEach(b=>b.onclick=async()=>{await sb.from("watchlist").upsert({ticker:b.dataset.s,name:b.dataset.n},{onConflict:"ticker",ignoreDuplicates:true});viewWatch(false)})
+    $("#res").innerHTML=items.map(x=>`<div class="card row" data-open="${esc(x.symbol)}" data-n="${esc(x.description)}" style="cursor:pointer"><div><span class="tick">${esc(x.symbol)}</span> <span class="mut">${esc(x.description)}</span></div><button class="sm" data-s="${esc(x.symbol)}" data-n="${esc(x.description)}">Hinzufügen</button></div>`).join("")||`<p class="mut">Nichts gefunden.</p>`;
+    $("#res").querySelectorAll("[data-open]").forEach(el=>el.onclick=()=>{searchName[el.dataset.open]=el.dataset.n;go("stock",el.dataset.open)});
+    $("#res").querySelectorAll("button").forEach(b=>b.onclick=async e=>{e.stopPropagation();await sb.from("watchlist").upsert({ticker:b.dataset.s,name:b.dataset.n},{onConflict:"ticker",ignoreDuplicates:true});viewWatch(false)})
   }catch(e){$("#res").innerHTML=`<p class="dn">${esc(e.message)}</p>`}}
 
 /* ---------- Aktien-Detail ---------- */
@@ -317,8 +318,11 @@ async function viewStock(t){
   if(!watch.length)await loadWatch();
   const w0=watch.find(x=>x.ticker===t);
   try{history.replaceState(null,"","#/stock/"+t)}catch(e){}
-  $("#v").innerHTML=`<div class="row"><button class="sec sm" id="back">← Zurück</button>${w0?`<button class="sec sm" id="rm">Entfernen</button>`:""}</div><h2 style="margin-top:12px">${esc(t)} ${w0?`<button class="star" id="fv">${w0.favorite?"★":"☆"}</button>`:""} <span class="mut" style="font-weight:400">${esc(w0?.name||"")}</span></h2><div id="q" class="mut">Lade…</div><div id="chart"></div><div id="body"></div>`;
+  $("#v").innerHTML=`<div class="row"><button class="sec sm" id="back">← Zurück</button>${w0?`<button class="sec sm" id="rm">Entfernen</button>`:`<button class="sm" id="addw">+ Watchlist</button><button class="sm" id="addf">★ Als Favorit</button>`}</div><h2 style="margin-top:12px">${esc(t)} ${w0?`<button class="star" id="fv">${w0.favorite?"★":"☆"}</button>`:""} <span class="mut" style="font-weight:400">${esc(w0?.name||searchName[t]||"")}</span></h2><div id="q" class="mut">Lade…</div><div id="chart"></div><div id="body"></div>`;
   $("#back").onclick=()=>go("watch");
+  const addIt=async fav=>{const {error}=await sb.from("watchlist").upsert({ticker:t,name:searchName[t]||null,favorite:fav},{onConflict:"ticker"});if(error){alert(error.message);return}await loadWatch();viewStock(t)};
+  if($("#addw"))$("#addw").onclick=()=>addIt(false);
+  if($("#addf"))$("#addf").onclick=()=>addIt(true);
   if($("#fv"))$("#fv").onclick=async()=>{await toggleFav(w0);$("#fv").textContent=w0.favorite?"★":"☆"};
   if($("#rm"))$("#rm").onclick=async()=>{if(confirm(t+" aus der gemeinsamen Watchlist entfernen?")){await sb.from("watchlist").delete().eq("ticker",t);go("watch")}};
   const now=Math.floor(Date.now()/1000),yr=now-400*86400;
