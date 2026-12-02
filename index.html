@@ -307,7 +307,7 @@ async function viewWatch(fav=false){
 }
 async function search(){
   const q=$("#q").value.trim();if(!q)return;
-  try{const r=await fh("search",{q});const items=(r.result||[]).filter(x=>!x.symbol.includes(".")).slice(0,6);
+  try{const r=await fh("search",{q});const items=(r.result||[]).filter(x=>!x.symbol.includes(".")||/\.DE$/.test(x.symbol)).slice(0,8);
     $("#res").innerHTML=items.map(x=>`<div class="card row"><div><span class="tick">${esc(x.symbol)}</span> <span class="mut">${esc(x.description)}</span></div><button class="sm" data-s="${esc(x.symbol)}" data-n="${esc(x.description)}">Hinzufügen</button></div>`).join("")||`<p class="mut">Nichts gefunden.</p>`;
     $("#res").querySelectorAll("button").forEach(b=>b.onclick=async()=>{await sb.from("watchlist").upsert({ticker:b.dataset.s,name:b.dataset.n},{onConflict:"ticker",ignoreDuplicates:true});viewWatch(false)})
   }catch(e){$("#res").innerHTML=`<p class="dn">${esc(e.message)}</p>`}}
@@ -381,6 +381,7 @@ async function viewStock(t){
   }catch(e){html+=`<h2>Marktumfeld</h2><div class="card mut">Nicht verfügbar: ${esc(e.message)}</div>`}
   // Zeitfenster (Intraday, Yahoo über den Proxy)
   try{
+    if(/\.DE$/.test(t))throw new Error("US-Zeitfenster gelten nur für US-Aktien, siehe 'Deutscher Handel'");
     const x=await fh("intraday",{symbol:t});if(x.s!=="ok")throw new Error(x.error||"keine Daten");
     const iw=intradayWindows(x);ctx.iw=iw;
     const last5=iw.rows.slice(-5).reverse();
