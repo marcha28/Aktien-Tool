@@ -551,29 +551,90 @@ async function viewSignals(){
   el.querySelectorAll("tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
 }
 
-/* ---------- Kurzfrist-Vorauswahl (taeglich 10 Uhr) ---------- */
+/* ---------- Kurzfrist-Vorauswahl (DAX 9:20, US 15:50) ---------- */
 let kzPkg=1000;
+const KP_HEAD=`Du bist ein nüchterner, erfahrener Analyst für kurzfristige Trades (Haltedauer Stunden bis maximal 2–3 Handelstage). Wir handeln nur Long, nur Aktien, über Trade Republic (1 € pro Order plus Spread). Analysiere ausschließlich anhand der DATEN unten. Erfinde keine Zahlen, benenne Lücken. Schreibe knapp und konkret.
+
+MODUS: {MODUS}
+
+WICHTIGE VORGABEN
+- Unsere eigenen Backtests (124 Werte, 5 Jahre, nach Kosten) zeigen: einfache Gap- und Rücksetzer-Regeln haben keine Kante; ORB-Ausbrüche lagen nach Kosten bei etwa −0,4 % pro Trade (ca. 3.300 Fälle, nur 60 Tage). Ein Trade ist nur sinnvoll, wenn Katalysator, Chart und Kosten gemeinsam klar dafür sprechen. „Kein Trade" ist eine gleichwertige und oft die richtige Antwort.
+- Aussagen zur Wahrscheinlichkeit nur qualitativ (hoch / mittel / niedrig) mit Begründung. Keine erfundenen Prozentzahlen.
+
+AUFBAU DER ANTWORT
+0) KURZFASSUNG (max. 4 Zeilen): Urteil (Trade prüfenswert / abwarten / kein Trade), Richtung (Long möglich oder nicht), Auslöser mit Einstieg, Stop, Ziel, wichtigster Grund, wichtigster Risikopunkt.
+1) Katalysator: Was ist passiert? Neu oder schon eingepreist? Betrifft es nur die Firma oder Sektor/Markt (siehe Cluster unter DATEN)? Wirkungsdauer (Stunden, Tage, Wochen)? Mehrere Kandidaten mit gleichem Thema zählen als ein Trade.
+2) Gap-Einordnung: Gap-Typ (Earnings, News, Sektor, Gesamtmarkt). Wo liegt der Kurs relativ zu Vortageshoch/-tief, SMA20/50 und den Widerständen/Unterstützungen? Wie wahrscheinlich ist ein (teilweises) Schließen des Gaps vs. Fortsetzung, und woran würde man das früh erkennen?
+3) Opening Range (OR):
+   - Modus A: Definiere die Auslöser. OR = erste 15 Minuten nach Börsenöffnung (US 15:30–15:45 Lux, DAX 9:00–9:15 Lux). Ausbruch gilt erst bei 5-Minuten-Schluss über OR-Hoch mit überdurchschnittlichem Volumen. Nenne Bedingungen, Zeitfenster (bis wann ein Einstieg noch zählt) und was ein Fehlausbruch wäre.
+   - Modus B: Bewerte die gemessene OR (Breite in % und ATR, Lage zum Vortagesschluss/Gap, Kerzenverlauf, Volumen). Ist ein Ausbruch erfolgt, und ist er bestätigt (Schlusskurs und Volumen) oder verdächtig (Docht, schwaches Volumen, Rückfall in die OR)? Ist die OR so breit, dass der Stop zu weit weg liegt?
+4) Szenarien als Tabelle (Szenario | Auslöser | Einstieg | Stop | Ziel 1 | Ziel 2 | CRV vor Kosten | CRV nach Kosten). Mindestens: Ausbruch über OR-Hoch, Rücksetzer an OR-Mitte/Gap-Level, kein Trade bei Bruch nach unten. Stops nur an Chartlevel (OR-Tief, Vortagestief, Unterstützung), nicht frei gewählt.
+5) Kosten-Check für 500 €, 750 € und 1.000 € (Tabelle): nötige Bewegung bis Break-even in % (Gebühr 2 € + Spread laut DATEN), Gewinn/Verlust in € bei Ziel 1, Ziel 2 und Stop. Sage klar, welche Paketgröße sich lohnt und ob die erwartete Bewegung die Kosten mindestens dreifach deckt.
+6) Einschätzung für den Rest des Tages und den nächsten Tag: Basis-, Bull- und Bear-Szenario mit qualitativer Wahrscheinlichkeit und Begründung. Richtung und wie realistisch eine verwertbare Bewegung ist. Was spricht für eine Fortsetzung, was für eine Umkehr?
+7) News nach Raster, je Meldung eine Zeile: neu oder eingepreist? Katalysator oder Rauschen? Wirkungsdauer? Hat der Kurs sie bestätigt? Danach Gesamturteil (stützend / neutral / gegen den Trade). Wiederholungen und Kommentare als Rauschen markieren.
+8) Earnings und Termine: Nächster Termin, Abstand zum Trade, Konsequenz für die Haltedauer. Fehlt die Angabe, benenne die Lücke.
+9) Haltedauer und Ausstieg: Zeitstopp (z. B. raus zum Handelsschluss, wenn Ziel 1 nicht erreicht), Übernachtrisiko, Nachzieh-Regel für den Stop.
+10) Wann ein Trade NICHT sinnvoll ist (konkrete, prüfbare Bedingungen).
+11) Risiken.
+12) Checkliste vor der Order als Tabelle (Punkt | erfüllt ja/nein | kurze Begründung): CRV nach Kosten mindestens 2:1; Kosten-Hürde mindestens dreifach gedeckt; Auslöser (OR-Ausbruch) bestätigt per Schlusskurs und Volumen; Stop an Chartlevel vor dem Einstieg festgelegt; Katalysator nicht schon eingepreist; Marktumfeld passt; kein gleichlaufender Cluster-Doppeltrade; keine Earnings in den nächsten 3 Handelstagen (falls nicht selbst der Katalysator); News nicht gegen den Trade; Spread/Liquidität in Ordnung.
+
+HINWEIS: Analyse- und Szenariowerkzeug, keine Anlageberatung.
+
+DATEN
+`;
+function kurzPrompt(r){
+  const fa=r.facts||{},cur=r.market==="DE"?"€":"$",hasOR=r.or_high!=null,hurdle=p=>f(200/p+0.1);
+  const modus=hasOR?"B = Prüfung nach der Opening Range":"A = Plan vor Eröffnung";
+  const L=[];
+  L.push(`Aktie: ${r.ticker} (${r.name||""}) · Börse: ${r.market==="DE"?"Xetra":"US"} · Datum ${r.pick_date}, Analysezeitpunkt ${fa.run||"–"}`);
+  L.push(`Paketgrößen: 500 / 750 / 1.000 € · Kosten-Hürde (2 € + ca. 0,1 % Spread): 500 € ${hurdle(500)} % · 750 € ${hurdle(750)} % · 1.000 € ${hurdle(1000)} %`);
+  L.push(`Kurs zuletzt ${r.price!=null?f(r.price)+" "+cur:"–"}, Vortagesschluss ${f(r.prev_close)} ${cur}, Gap ${r.gap_pct!=null?f(+r.gap_pct)+" %":"–"}`);
+  L.push(`Vortageshoch/-tief: ${fa.pdH!=null?f(fa.pdH):"–"} / ${fa.pdL!=null?f(fa.pdL):"–"} · Hoch der letzten 5 / 20 Tage: ${fa.hi5!=null?f(fa.hi5):"–"} / ${fa.hi20!=null?f(fa.hi20):"–"}`);
+  L.push(`ATR14: ${fa.atr!=null?f(fa.atr):"–"} (${f(+r.atr_pct,1)} %) · RSI14 ${fa.rsi!=null?f(fa.rsi,0):"–"} · SMA20 ${fa.sma20!=null?f(fa.sma20):"–"} · SMA50 ${fa.sma50!=null?f(fa.sma50):"–"}`);
+  L.push(`Volumen Vortag vs. Ø20: ${fa.volPrevDay!=null?f(fa.volPrevDay,1)+"x":"–"} · Ø Handelsvolumen ca. ${r.dollar_vol_m!=null?r.dollar_vol_m+" Mio. "+cur+"/Tag":"–"}`);
+  if(hasOR){
+    L.push(`Opening Range (${fa.orWindow||""} Lux): Hoch ${f(+r.or_high)}, Tief ${f(+r.or_low)}, Breite ${f((r.or_high/r.or_low-1)*100)} %`);
+    L.push(`Regelbasierter Plan der App: Einstieg ca. ${f(+r.entry)}, Stop ${f(+r.stop)}, Ziel 1 ${f(+r.t1)}, Ziel 2 ${f(+r.t2)} (1R/2R) · Bewertung der App: ${r.verdict||"–"} (${fa.vtxt||""}) · Status: ${r.status||"–"}`);
+  }
+  if(fa.bars&&fa.bars.length)L.push(`5-Minuten-Kerzen seit Öffnung (Zeit | O | H | L | C | Volumen):\n`+fa.bars.map(b=>b.join(" | ")).join("\n"));
+  else L.push("5-Minuten-Kerzen seit Öffnung: noch keine");
+  L.push(`Vorbörslicher letzter Kurs: ${fa.preLast!=null?f(fa.preLast):"keine Angabe"} (vorbörsliches Volumen liegt nicht vor)`);
+  L.push(`Katalysator: ${r.catalyst||"–"}${fa.earn?" · "+fa.earn:""}`);
+  L.push(`Nächste Earnings: ${fa.earnNext||"keine Angabe (Lücke prüfen)"}`);
+  L.push("News (Quelle laut Meldung):\n"+((fa.news||[]).length?fa.news.map(n=>"- "+n).join("\n"):"- keine abgerufen (bei DAX-Werten nicht verfügbar)"));
+  L.push(`Marktumfeld: ${fa.market||"–"}`);
+  L.push(`Cluster (Kandidaten mit gleichlaufendem Gap heute): ${(fa.cluster||[]).join(", ")||"keine"}`);
+  L.push("Eigene offene Positionen in dieser Aktie: bitte ergänzen, falls vorhanden");
+  return KP_HEAD.replace("{MODUS}",modus)+L.join("\n");
+}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch{const a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();return ok}}
 async function viewKurz(){
-  $("#v").innerHTML=`<h2 style="margin-top:0">Kurzfrist-Vorauswahl</h2><p class="mut">Jeden Werktag um 10 Uhr neu befüllt (Gap, Bewegung, Katalysator). Aufmerksamkeits-Filter, kein Signal: Backtests zeigen keine Kante. Erst selbst bewerten, Stop vorher festlegen, ins Journal eintragen.</p><div id="kz"><p class="mut">Lade…</p></div>`;
+  $("#v").innerHTML=`<h2 style="margin-top:0">Kurzfrist</h2><p class="mut">DAX-Check um 9:20, US-Check um 15:50 (nach der Opening Range). Danach kommen Ausbruchs-Alarme nur für ✅/⚠️-Werte. Aufmerksamkeits-Filter, kein Signal: Backtests zeigen keine Kante. Mit „Prompt kopieren“ lässt sich ein Wert in Claude vertiefen.</p><div id="kz"><p class="mut">Lade…</p></div>`;
   const {data,error}=await sb.from("kurz_picks").select("*").order("pick_date",{ascending:false}).order("score",{ascending:false}).limit(300);
   const el=$("#kz");
   if(error){el.innerHTML=`<p class="dn">${esc(error.message)}</p>`;return}
   const rows=data||[];
-  if(!rows.length){el.innerHTML=`<p class="mut">Noch keine Liste. Die erste kommt am nächsten Werktag um 10 Uhr.</p>`;return}
+  if(!rows.length){el.innerHTML=`<p class="mut">Noch keine Liste. Der erste Check kommt am nächsten Werktag um 9:20 (DAX) bzw. 15:50 (US).</p>`;return}
   const day=rows[0].pick_date, today=rows.filter(r=>r.pick_date===day), older=rows.filter(r=>r.pick_date!==day);
   const hurdle=p=>200/p+0.1;
   const dl=new Date(day).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"});
-  const card=r=>{const h=hurdle(kzPkg),g=+r.gap_pct,atr=+r.atr_pct;
-    return `<div class="card" data-t="${esc(r.ticker)}" style="cursor:pointer;margin:8px 0"><b>${esc(r.ticker.replace(".DE",""))}</b> <span class="mut">${esc(r.name||"")}</span><br>
-    ${r.gap_pct==null?"":`Gap ${pc(g)} · `}ATR ${f(atr,1)} % · ${r.price!=null?f(r.price):"–"}<br>
-    <span class="mut">${esc(r.catalyst||"")}</span>${r.headline?`<br><span class="mut">📰 ${esc(r.headline)}</span>`:""}<br>
-    <span class="mut">Hürde ${f(h)} % · ATR/Hürde ${f(atr/h,1)}×</span></div>`};
-  el.innerHTML=`<p>Liste vom <b>${esc(dl)}</b> · Paket: ${[500,750,1000].map(p=>`<button class="${p===kzPkg?"":"sec"} sm" data-p="${p}">${p} €</button>`).join(" ")}</p>
+  const em={lohnt:"✅",grenzwertig:"⚠️",nein:"❌",offen:"⏳"};
+  const card=(r,i)=>{const h=hurdle(kzPkg),atr=+r.atr_pct,cur=r.market==="DE"?"€":"$",hasOR=r.or_high!=null;
+    return `<div class="card" style="margin:8px 0"><div data-t="${esc(r.ticker)}" style="cursor:pointer"><b>${em[r.verdict]||"•"} ${esc(r.ticker.replace(".DE",""))}</b> <span class="mut">${esc(r.name||"")} · ${esc(r.market)}</span><br>
+    ${r.gap_pct==null?"":`Gap ${pc(+r.gap_pct)} · `}ATR ${f(atr,1)} % · ${r.price!=null?f(r.price)+" "+cur:"–"}<br>
+    <span class="mut">${esc(r.catalyst||"")}</span>
+    ${hasOR?`<br>OR ${f(+r.or_low)}–${f(+r.or_high)} ${cur}<br><span class="mut">Plan: Einstieg ca. ${f(+r.entry)} · Stop ${f(+r.stop)} · Ziel 1 ${f(+r.t1)} · Ziel 2 ${f(+r.t2)}</span>`:""}
+    ${r.status?`<br><span class="mut">Status: ${esc(r.status)}</span>`:""}
+    ${r.headline?`<br><span class="mut">📰 ${esc(r.headline)}</span>`:""}
+    <br><span class="mut">Hürde ${f(h)} % · ATR/Hürde ${f(atr/h,1)}×</span></div>
+    <button class="sec sm" data-k="${i}" style="margin-top:8px">Prompt kopieren</button> <span class="mut" id="kc${i}"></span></div>`};
+  el.innerHTML=`<p>Listen vom <b>${esc(dl)}</b> · Paket: ${[500,750,1000].map(p=>`<button class="${p===kzPkg?"":"sec"} sm" data-p="${p}">${p} €</button>`).join(" ")}</p>
   <p class="mut" style="margin-top:0">Hürde = 2 € Gebühren + ca. 0,1 % Spread, bezogen aufs Paket. Das Ziel sollte mindestens 3× so hoch sein.</p>
   ${today.map(card).join("")}
-  ${older.length?`<details style="margin-top:14px"><summary class="mut">Frühere Listen (${older.length})</summary><div style="overflow-x:auto"><table><tr><th style="text-align:left">Tag</th><th style="text-align:left">Wert</th><th>Gap</th><th>ATR</th></tr>${older.map(r=>`<tr data-t="${esc(r.ticker)}" style="cursor:pointer"><td style="text-align:left">${esc(new Date(r.pick_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td style="text-align:left"><b>${esc(r.ticker.replace(".DE",""))}</b></td><td>${r.gap_pct==null?"–":pc(+r.gap_pct)}</td><td>${f(+r.atr_pct,1)} %</td></tr>`).join("")}</table></div></details>`:""}`;
+  ${older.length?`<details style="margin-top:14px"><summary class="mut">Frühere Listen (${older.length})</summary><div style="overflow-x:auto"><table><tr><th style="text-align:left">Tag</th><th style="text-align:left">Wert</th><th>Gap</th><th>ATR</th><th>Bewertung</th></tr>${older.map(r=>`<tr data-t="${esc(r.ticker)}" style="cursor:pointer"><td style="text-align:left">${esc(new Date(r.pick_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td style="text-align:left"><b>${esc(r.ticker.replace(".DE",""))}</b></td><td>${r.gap_pct==null?"–":pc(+r.gap_pct)}</td><td>${f(+r.atr_pct,1)} %</td><td>${em[r.verdict]||"–"}</td></tr>`).join("")}</table></div></details>`:""}`;
   el.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{kzPkg=+b.dataset.p;viewKurz()});
-  el.querySelectorAll("[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
+  el.querySelectorAll("button[data-k]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.k,ok=await copyText(kurzPrompt(today[i]));$("#kc"+i).textContent=ok?"Kopiert. In Claude einfügen.":"Kopieren nicht möglich"});
+  el.querySelectorAll("div[data-t],tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
 }
 
 /* ---------- Status / Diagnose ---------- */
