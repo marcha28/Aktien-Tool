@@ -275,7 +275,7 @@ function recoveryView(){
 /* ---------- Layout ---------- */
 function shell(){
   $("#app").innerHTML=`<header><h1>Aktien-Tool</h1><button class="sec sm" id="out">Abmelden</button></header><main id="v"></main>
-  <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="signals">Signale</button><button data-t="journal">Journal</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
+  <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="signals">Signale</button><button data-t="kurz">Kurz</button><button data-t="journal">Journal</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
   $("#out").onclick=()=>sb.auth.signOut();
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.t));
   const hm=location.hash.match(/^#\/stock\/([A-Za-z0-9.\-]{1,12})(?:\/(A2?|B))?$/);
@@ -283,7 +283,7 @@ function shell(){
 }
 let stockTrig=null;
 function go(t,arg){tab=t;if(t!=="stock"&&location.hash.startsWith("#/"))history.replaceState(null,"",location.pathname);document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,signals:viewSignals,journal:viewJournal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
+  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,signals:viewSignals,kurz:viewKurz,journal:viewJournal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
 
 async function loadWatch(){const {data}=await sb.from("watchlist").select("*").order("created_at");watch=data||[]}
 
@@ -549,6 +549,31 @@ async function viewSignals(){
   const rf=()=>{sf={mk:$("#gm").value,kd:$("#gk").value,st:$("#gs").value,src:$("#gr").value,per:$("#gp").value};viewSignals()};
   ["gm","gk","gs","gr","gp"].forEach(i=>$("#"+i).onchange=rf);
   el.querySelectorAll("tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
+}
+
+/* ---------- Kurzfrist-Vorauswahl (taeglich 10 Uhr) ---------- */
+let kzPkg=1000;
+async function viewKurz(){
+  $("#v").innerHTML=`<h2 style="margin-top:0">Kurzfrist-Vorauswahl</h2><p class="mut">Jeden Werktag um 10 Uhr neu befüllt (Gap, Bewegung, Katalysator). Aufmerksamkeits-Filter, kein Signal: Backtests zeigen keine Kante. Erst selbst bewerten, Stop vorher festlegen, ins Journal eintragen.</p><div id="kz"><p class="mut">Lade…</p></div>`;
+  const {data,error}=await sb.from("kurz_picks").select("*").order("pick_date",{ascending:false}).order("score",{ascending:false}).limit(300);
+  const el=$("#kz");
+  if(error){el.innerHTML=`<p class="dn">${esc(error.message)}</p>`;return}
+  const rows=data||[];
+  if(!rows.length){el.innerHTML=`<p class="mut">Noch keine Liste. Die erste kommt am nächsten Werktag um 10 Uhr.</p>`;return}
+  const day=rows[0].pick_date, today=rows.filter(r=>r.pick_date===day), older=rows.filter(r=>r.pick_date!==day);
+  const hurdle=p=>200/p+0.1;
+  const dl=new Date(day).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"});
+  const card=r=>{const h=hurdle(kzPkg),g=+r.gap_pct,atr=+r.atr_pct;
+    return `<div class="card" data-t="${esc(r.ticker)}" style="cursor:pointer;margin:8px 0"><b>${esc(r.ticker.replace(".DE",""))}</b> <span class="mut">${esc(r.name||"")}</span><br>
+    ${r.gap_pct==null?"":`Gap ${pc(g)} · `}ATR ${f(atr,1)} % · ${r.price!=null?f(r.price):"–"}<br>
+    <span class="mut">${esc(r.catalyst||"")}</span>${r.headline?`<br><span class="mut">📰 ${esc(r.headline)}</span>`:""}<br>
+    <span class="mut">Hürde ${f(h)} % · ATR/Hürde ${f(atr/h,1)}×</span></div>`};
+  el.innerHTML=`<p>Liste vom <b>${esc(dl)}</b> · Paket: ${[500,750,1000].map(p=>`<button class="${p===kzPkg?"":"sec"} sm" data-p="${p}">${p} €</button>`).join(" ")}</p>
+  <p class="mut" style="margin-top:0">Hürde = 2 € Gebühren + ca. 0,1 % Spread, bezogen aufs Paket. Das Ziel sollte mindestens 3× so hoch sein.</p>
+  ${today.map(card).join("")}
+  ${older.length?`<details style="margin-top:14px"><summary class="mut">Frühere Listen (${older.length})</summary><div style="overflow-x:auto"><table><tr><th style="text-align:left">Tag</th><th style="text-align:left">Wert</th><th>Gap</th><th>ATR</th></tr>${older.map(r=>`<tr data-t="${esc(r.ticker)}" style="cursor:pointer"><td style="text-align:left">${esc(new Date(r.pick_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td style="text-align:left"><b>${esc(r.ticker.replace(".DE",""))}</b></td><td>${r.gap_pct==null?"–":pc(+r.gap_pct)}</td><td>${f(+r.atr_pct,1)} %</td></tr>`).join("")}</table></div></details>`:""}`;
+  el.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{kzPkg=+b.dataset.p;viewKurz()});
+  el.querySelectorAll("[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
 }
 
 /* ---------- Status / Diagnose ---------- */
