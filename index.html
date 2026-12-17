@@ -182,6 +182,7 @@ nav button.on{color:var(--ac)}
 pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--mut);margin:var(--s2) 0 0}
 .disc{font-size:var(--fs-xs);color:var(--mut);margin:var(--s5) var(--s1) 0;padding-top:var(--s3);border-top:1px solid var(--line)}
 .note-b{white-space:pre-wrap;margin-top:var(--s2)}
+#jform{scroll-margin-top:calc(64px + env(safe-area-inset-top))}
 .auth{max-width:400px;margin:14vh auto 0}
 @media (min-width:600px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.filters{grid-template-columns:repeat(3,1fr)}#chart{height:320px}}
 </style>
@@ -701,11 +702,10 @@ async function renderNotes(el,ticker){
   let q=sb.from("notes").select("*").order("created_at",{ascending:false}).limit(100);
   if(ticker)q=q.eq("ticker",ticker);
   const {data,error}=await q,me=session?.user?.id;
-  el.innerHTML=`<div class="card"><textarea id="nb" rows="3" placeholder="Notiz schreiben…"></textarea>
-    ${ticker?"":`<input id="nt" placeholder="Ticker (optional, z. B. NVDA)" style="margin-top:6px">`}
-    <label class="mut" style="display:block;margin:8px 0"><input type="checkbox" id="nf" style="width:auto;margin-right:6px">Hinweis an den anderen (hervorgehoben)</label>
-    <button id="ns">Speichern</button><p id="nmsg" class="mut"></p></div><div id="nl">${error?`<span class="dn">${esc(error.message)}</span>`:""}</div>`;
-  $("#nl").insertAdjacentHTML("beforeend",(data||[]).map(n=>`<div class="card ${n.for_other?"hint":""}"><div class="row"><span><span class="tag">${esc(nm(n.author))}${n.user_id===me?" (du)":""}</span>${n.ticker&&!ticker?`<span class="tag" data-t="${esc(n.ticker)}" style="cursor:pointer">${esc(n.ticker)}</span>`:""}${n.for_other?`<span class="tag">Hinweis</span>`:""}</span><span class="mut">${esc(new Date(n.created_at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}))}</span></div><div style="white-space:pre-wrap;margin-top:6px">${esc(n.body)}</div>${n.user_id===me?`<button class="sec sm" data-del="${esc(n.id)}" style="margin-top:8px">Löschen</button>`:""}</div>`).join("")||(error?"":`<div class="card mut">Noch keine Notizen.</div>`));
+  el.innerHTML=`<div class="card"><textarea id="nb" rows="3" placeholder="Notiz schreiben…" aria-label="Notiz"></textarea>
+    ${ticker?"":`<input id="nt" placeholder="Ticker (optional, z. B. NVDA)" aria-label="Ticker" style="margin-top:var(--s2)">`}
+    <div class="row" style="margin-top:var(--s2);flex-wrap:wrap"><label class="chk"><input type="checkbox" id="nf">Hinweis an den anderen (hervorgehoben)</label><button id="ns" style="margin-left:auto">Speichern</button></div><p id="nmsg" class="mut" role="status" style="margin:0"></p></div><div id="nl">${error?`<p class="err">${esc(error.message)}</p>`:""}</div>`;
+  $("#nl").insertAdjacentHTML("beforeend",(data||[]).map(n=>`<div class="card ${n.for_other?"hint":""}"><div class="row" style="align-items:flex-start"><div class="chips"><span class="tag">${esc(nm(n.author))}${n.user_id===me?" (du)":""}</span>${n.ticker&&!ticker?`<span class="tag" data-t="${esc(n.ticker)}" style="cursor:pointer;color:var(--ac)">${esc(n.ticker)} ›</span>`:""}${n.for_other?chip("! Hinweis","warn"):""}</div><span class="mut" style="white-space:nowrap">${esc(new Date(n.created_at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}))}</span></div><div class="note-b">${esc(n.body)}</div>${n.user_id===me?`<div style="text-align:right;margin:var(--s1) calc(-1 * var(--s2)) calc(-1 * var(--s2)) 0"><button class="ghost sm danger" data-del="${esc(n.id)}">Löschen</button></div>`:""}</div>`).join("")||(error?"":`<div class="card">${empty("📝","Noch keine Notizen.")}</div>`));
   $("#ns").onclick=async()=>{
     const body=$("#nb").value.trim();if(!body)return;
     const tk=ticker||($("#nt")?.value.trim().toUpperCase()||null);
@@ -715,7 +715,7 @@ async function renderNotes(el,ticker){
   el.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(confirm("Notiz löschen?")){await sb.from("notes").delete().eq("id",b.dataset.del);renderNotes(el,ticker)}});
   el.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>go("stock",b.dataset.t));
 }
-function viewNotes(){$("#v").innerHTML=`<h2 style="margin-top:0">Notizen</h2><p class="mut">Alle Notizen sind für euch beide sichtbar. Löschen kann jeder nur die eigenen.</p><div id="nz"></div>`;renderNotes($("#nz"),null)}
+function viewNotes(){$("#v").innerHTML=`<h2 class="title">Notizen</h2><p class="lead">Alle Notizen sind für euch beide sichtbar. Löschen kann jeder nur die eigenen.</p><div id="nz">${skel(1,150)}${skel(3,96)}</div>`;renderNotes($("#nz"),null)}
 
 /* ---------- Journal ---------- */
 const tcalc=t=>{const e=+t.entry_price,x=t.exit_price==null?null:+t.exit_price,s=t.stop==null?null:+t.stop,z=+t.size;
@@ -725,7 +725,7 @@ const f2=(v,d=2)=>v==null||isNaN(v)?"–":Number(v).toLocaleString("de-DE",{mini
 let jf={who:"",tk:"",st:"",su:"",per:""};
 async function loadTrades(){const {data,error}=await sb.from("trades").select("*").order("entry_date",{ascending:false}).order("created_at",{ascending:false}).limit(500);return {data:data||[],error}}
 async function viewJournal(){
-  $("#v").innerHTML=`<h2 style="margin-top:0">Journal</h2><div id="jb"></div>`;
+  $("#v").innerHTML=`<h2 class="title">Journal</h2><div id="jb">${skel(1,110)}${skel(1,72)}${skel(1,300)}</div>`;
   const {data,error}=await loadTrades(),me=session?.user?.id,el=$("#jb");
   const who=[...new Map(data.map(t=>[t.user_id,t.author])).entries()];
   const setups=[...new Set(data.map(t=>t.setup).filter(Boolean))];
@@ -733,16 +733,16 @@ async function viewJournal(){
   const rows=data.filter(t=>(!jf.who||t.user_id===jf.who)&&(!jf.tk||t.ticker.includes(jf.tk.toUpperCase()))&&(!jf.st||(jf.st==="open")===(t.exit_price==null))&&(!jf.su||t.setup===jf.su)&&(!jf.per||now-new Date(t.entry_date)<=per[jf.per]*864e5));
   const cl=rows.filter(t=>t.exit_price!=null).map(t=>({t,c:tcalc(t)})),w=cl.filter(x=>x.c.pct>0).length,rs=cl.filter(x=>x.c.r!=null).map(x=>x.c.r);
   const sum=cl.reduce((a,x)=>a+x.c.eur,0),op=rows.length-cl.length;
-  el.innerHTML=`<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">
-    <select id="fw"><option value="">Alle Personen</option>${who.map(([id,a])=>`<option value="${esc(id)}" ${jf.who===id?"selected":""}>${esc(nm(a))}</option>`).join("")}</select>
-    <select id="fs"><option value="">Offen + geschlossen</option><option value="open" ${jf.st==="open"?"selected":""}>Nur offen</option><option value="closed" ${jf.st==="closed"?"selected":""}>Nur geschlossen</option></select>
-    <select id="fu"><option value="">Alle Setups</option>${setups.map(s=>`<option ${jf.su===s?"selected":""}>${esc(s)}</option>`).join("")}</select>
-    <select id="fp"><option value="">Alle Zeiträume</option><option value="7" ${jf.per==="7"?"selected":""}>7 Tage</option><option value="30" ${jf.per==="30"?"selected":""}>30 Tage</option><option value="90" ${jf.per==="90"?"selected":""}>90 Tage</option></select>
-    <input id="ft" placeholder="Aktie" value="${esc(jf.tk)}" style="max-width:110px"></div></div>
-    <div class="card"><b>${rows.length}</b> Trades · ${op} offen · Trefferquote <b>${cl.length?f2(w/cl.length*100,0)+" %":"–"}</b> · Ø R <b>${rs.length?f2(rs.reduce((a,b)=>a+b,0)/rs.length):"–"}</b> · Ergebnis <b class="${sum>=0?"up":"dn"}">${f2(sum)} €</b></div>
-    <button id="jn">+ Neuer Trade</button><div id="jform"></div>
-    <div style="overflow-x:auto;margin-top:10px"><table><tr><th>Wer</th><th>Aktie</th><th>Einstieg</th><th>Größe</th><th>Stop/Ziel</th><th>Status</th></tr>
-    ${rows.map(t=>{const c=tcalc(t);return `<tr data-id="${esc(t.id)}" style="cursor:pointer"><td>${esc(nm(t.author))}</td><td><b>${esc(t.ticker)}</b>${t.setup?`<br><span class="mut">${esc(t.setup)}</span>`:""}</td><td>${f2(t.entry_price)}<br><span class="mut">${esc(new Date(t.entry_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</span></td><td>${f2(t.size,t.size_unit==="€"?0:2)} ${esc(t.size_unit)}</td><td>${f2(t.stop)}<br>${f2(t.target)}</td><td>${c.open?`<span class="tag">offen</span>`:`<span class="${c.pct>=0?"up":"dn"}">${f2(c.pct,1)} %</span><br><span class="mut">${c.r!=null?f2(c.r)+" R":""}</span>`}</td></tr>`}).join("")||`<tr><td colspan="6" class="mut">${error?esc(error.message):"Keine Trades."}</td></tr>`}</table></div>`;
+  el.innerHTML=`<div class="filters" style="margin-bottom:var(--s3)">
+    <select id="fw" aria-label="Person"><option value="">Alle Personen</option>${who.map(([id,a])=>`<option value="${esc(id)}" ${jf.who===id?"selected":""}>${esc(nm(a))}</option>`).join("")}</select>
+    <select id="fs" aria-label="Status"><option value="">Offen + geschlossen</option><option value="open" ${jf.st==="open"?"selected":""}>Nur offen</option><option value="closed" ${jf.st==="closed"?"selected":""}>Nur geschlossen</option></select>
+    <select id="fu" aria-label="Setup"><option value="">Alle Setups</option>${setups.map(s=>`<option ${jf.su===s?"selected":""}>${esc(s)}</option>`).join("")}</select>
+    <select id="fp" aria-label="Zeitraum"><option value="">Alle Zeiträume</option><option value="7" ${jf.per==="7"?"selected":""}>7 Tage</option><option value="30" ${jf.per==="30"?"selected":""}>30 Tage</option><option value="90" ${jf.per==="90"?"selected":""}>90 Tage</option></select>
+    <input id="ft" type="search" placeholder="Aktie" aria-label="Aktie filtern" value="${esc(jf.tk)}"></div>
+    <div class="stats"><div class="stat"><span class="l">Trades</span><span class="v">${rows.length} <span class="mut" style="font-weight:400">· ${op} offen</span></span></div><div class="stat"><span class="l">Trefferquote</span><span class="v">${cl.length?f2(w/cl.length*100,0)+" %":"–"}</span></div><div class="stat"><span class="l">Ø R</span><span class="v">${rs.length?f2(rs.reduce((a,b)=>a+b,0)/rs.length):"–"}</span></div><div class="stat"><span class="l">Ergebnis</span><span class="v ${sum>=0?"up":"dn"}">${sum>=0?"+":""}${f2(sum)} €</span></div></div>
+    <button id="jn" class="block">＋ Neuer Trade</button><div id="jform"></div>
+    <div class="card" style="margin-top:var(--s3)"><div class="tbl"><table><tr><th>Aktie</th><th style="text-align:left">Wer</th><th>Einstieg</th><th>Größe</th><th>Stop/Ziel</th><th>Status</th></tr>
+    ${rows.map(t=>{const c=tcalc(t);return `<tr data-id="${esc(t.id)}"><td><b>${esc(t.ticker)}</b>${t.setup?`<br><span class="mut">${esc(t.setup)}</span>`:""}</td><td style="text-align:left">${esc(nm(t.author))}</td><td>${f2(t.entry_price)}<br><span class="mut">${esc(new Date(t.entry_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</span></td><td>${f2(t.size,t.size_unit==="€"?0:2)} ${esc(t.size_unit)}</td><td>${f2(t.stop)}<br>${f2(t.target)}</td><td>${c.open?chip("○ offen","info"):`<span class="${c.pct>=0?"up":"dn"}">${c.pct>=0?"+":""}${f2(c.pct,1)} %</span><br><span class="mut">${c.r!=null?f2(c.r)+" R":""}</span>`}</td></tr>`}).join("")||`<tr><td colspan="6">${error?`<span class="err">${esc(error.message)}</span>`:empty("📒","Keine Trades.")}</td></tr>`}</table></div></div>`;
   const rf=()=>{jf={who:$("#fw").value,st:$("#fs").value,su:$("#fu").value,per:$("#fp").value,tk:$("#ft").value.trim()};viewJournal()};
   ["fw","fs","fu","fp"].forEach(i=>$("#"+i).onchange=rf);$("#ft").onchange=rf;
   $("#jn").onclick=()=>tradeForm(null);
@@ -750,14 +750,18 @@ async function viewJournal(){
 }
 function tradeForm(t,me){
   const own=!t||t.user_id===me,v=k=>t&&t[k]!=null?esc(t[k]):"";
-  $("#jform").innerHTML=`<div class="card" style="margin-top:10px"><b>${t?(own?"Trade bearbeiten":esc(t.ticker)+" · "+esc(nm(t.author)))+"":"Neuer Trade"}</b>
-   <div class="row" style="gap:6px;margin-top:8px"><input id="tk" placeholder="Ticker" value="${v("ticker")}"><input id="ed" type="date" value="${t?t.entry_date:new Date().toISOString().slice(0,10)}"></div>
-   <div class="row" style="gap:6px;margin-top:6px"><input id="ep" type="number" step="any" inputmode="decimal" placeholder="Einstiegskurs" value="${v("entry_price")}"><input id="sz" type="number" step="any" inputmode="decimal" placeholder="Größe" value="${v("size")}"><select id="su"><option ${t?.size_unit!=="€"?"selected":""}>Stück</option><option ${t?.size_unit==="€"?"selected":""}>€</option></select></div>
-   <div class="row" style="gap:6px;margin-top:6px"><input id="sp" type="number" step="any" inputmode="decimal" placeholder="Stop" value="${v("stop")}"><input id="tg" type="number" step="any" inputmode="decimal" placeholder="Ziel" value="${v("target")}"></div>
-   <select id="se" style="margin-top:6px">${["","A Ausbruch","A2 Kurzfristig","B Rücksetzer","B Unterstützung","Daytrade","Bauchgefühl"].map(s=>`<option ${t?.setup===s?"selected":""} value="${s}">${s||"Setup (optional)"}</option>`).join("")}</select>
-   <textarea id="rs" rows="2" placeholder="Grund / Notiz" style="margin-top:6px">${t?.reason?esc(t.reason):""}</textarea>
-   <div class="row" style="gap:6px;margin-top:6px"><input id="xp" type="number" step="any" inputmode="decimal" placeholder="Ausstiegskurs (leer = offen)" value="${v("exit_price")}"><input id="xd" type="date" value="${t?.exit_date||""}"></div>
-   <div style="margin-top:8px;display:flex;gap:6px"><button id="js" ${own?"":"disabled"}>Speichern</button>${t&&own?`<button class="sec" id="jd">Löschen</button>`:""}<button class="sec" id="jc">Schließen</button><button class="sec" id="jo" ${t?"":"style=\"display:none\""}>Analyse</button></div><p id="jm" class="mut"></p></div>`;
+  $("#jform").innerHTML=`<div class="card" style="margin-top:var(--s3)"><h3 style="margin-top:0">${t?(own?"Trade bearbeiten":esc(t.ticker)+" · "+esc(nm(t.author)))+"":"Neuer Trade"}</h3>
+   <div class="form">
+   <label><span class="fl">Ticker</span><input id="tk" placeholder="z. B. NVDA" autocapitalize="characters" value="${v("ticker")}"></label><label><span class="fl">Einstiegsdatum</span><input id="ed" type="date" value="${t?t.entry_date:new Date().toISOString().slice(0,10)}"></label>
+   <label class="full"><span class="fl">Einstiegskurs</span><input id="ep" type="number" step="any" inputmode="decimal" placeholder="Einstiegskurs" value="${v("entry_price")}"></label>
+   <label><span class="fl">Größe</span><input id="sz" type="number" step="any" inputmode="decimal" placeholder="Größe" value="${v("size")}"></label><label><span class="fl">Einheit</span><select id="su"><option ${t?.size_unit!=="€"?"selected":""}>Stück</option><option ${t?.size_unit==="€"?"selected":""}>€</option></select></label>
+   <label><span class="fl">Stop</span><input id="sp" type="number" step="any" inputmode="decimal" placeholder="Stop" value="${v("stop")}"></label><label><span class="fl">Ziel</span><input id="tg" type="number" step="any" inputmode="decimal" placeholder="Ziel" value="${v("target")}"></label>
+   <label class="full"><span class="fl">Setup</span><select id="se">${["","A Ausbruch","A2 Kurzfristig","B Rücksetzer","B Unterstützung","Daytrade","Bauchgefühl"].map(s=>`<option ${t?.setup===s?"selected":""} value="${s}">${s||"Setup (optional)"}</option>`).join("")}</select></label>
+   <label class="full"><span class="fl">Grund / Notiz</span><textarea id="rs" rows="2" placeholder="Grund / Notiz">${t?.reason?esc(t.reason):""}</textarea></label>
+   <label><span class="fl">Ausstiegskurs</span><input id="xp" type="number" step="any" inputmode="decimal" placeholder="leer = offen" value="${v("exit_price")}"></label><label><span class="fl">Ausstiegsdatum</span><input id="xd" type="date" value="${t?.exit_date||""}"></label>
+   </div>
+   <div class="btns" style="margin-top:var(--s3)"><button id="js" ${own?"":"disabled"}>Speichern</button><button class="sec" id="jo" ${t?"":"style=\"display:none\""}>Analyse</button><button class="sec" id="jc">Schließen</button>${t&&own?`<button class="ghost danger" id="jd">Löschen</button>`:""}</div><p id="jm" class="mut" role="status" style="margin:var(--s2) 0 0"></p></div>`;
+  $("#jform").scrollIntoView({behavior:"smooth",block:"start"});
   const n=id=>$("#"+id).value.trim(),num=id=>n(id)===""?null:parseFloat(n(id).replace(",","."));
   $("#jc").onclick=()=>$("#jform").innerHTML="";
   if(t)$("#jo").onclick=()=>go("stock",t.ticker);
@@ -888,18 +892,18 @@ async function viewKurz(){
 
 /* ---------- Status / Diagnose ---------- */
 async function viewDiag(){
-  $("#v").innerHTML=`<h2>Konto</h2><div class="card"><p class="mut" style="margin-top:0">Passwort ändern (mindestens 8 Zeichen)</p><input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password"><div style="height:8px"></div><button id="sv">Passwort speichern</button><p id="pm" class="mut"></p></div><h2>Telegram</h2><div class="card"><p class="mut" style="margin-top:0" id="tgi">Alarme kommen später über den Telegram-Bot. Tippe zuerst im Bot auf „Start", dann hier auf „Chats suchen" und wähle deinen Chat.</p><button id="tgs">Chats suchen</button><div id="tgl" style="margin-top:10px"></div></div><div id="dg"></div>`;
+  $("#v").innerHTML=`<h2 class="title">Status</h2><h2>Konto</h2><div class="card stack"><p class="mut" style="margin:0">Passwort ändern (mindestens 8 Zeichen)</p><input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password" aria-label="Neues Passwort"><button id="sv">Passwort speichern</button><p id="pm" class="mut" role="status" style="margin:0"></p></div><h2>Telegram</h2><div class="card"><p class="mut" style="margin-top:0" id="tgi">Alarme kommen später über den Telegram-Bot. Tippe zuerst im Bot auf „Start", dann hier auf „Chats suchen" und wähle deinen Chat.</p><button id="tgs" class="sec">Chats suchen</button><div id="tgl" style="margin-top:var(--s3)"></div></div><div id="dg"></div>`;
   $("#sv").onclick=async()=>{const v=$("#np").value;if(v.length<8){$("#pm").textContent="Mindestens 8 Zeichen.";return}
     const {error}=await sb.auth.updateUser({password:v});$("#pm").textContent=error?error.message:"Passwort geändert.";if(!error)$("#np").value=""};
-  $("#tgs").onclick=async()=>{const L=$("#tgl");L.textContent="Suche…";
+  $("#tgs").onclick=async()=>{const L=$("#tgl");L.innerHTML=skel(1,44);
     try{const r=await fh("telegram_chats",{t:Date.now()});
       $("#tgi").innerHTML=`Bot: <b>@${esc(r.bot)}</b>. ${r.linked?"Dein Konto ist mit einem Telegram-Chat verknüpft.":"Dein Konto ist noch nicht verknüpft."}`;
-      L.innerHTML=r.chats.length?r.chats.map(c=>`<div class="row" style="gap:8px;margin-bottom:6px"><span style="flex:1">${esc(c.name||"Chat")}${c.username?` <span class="mut">@${esc(c.username)}</span>`:""}${c.id===r.linked?" ✓":""}</span><button class="sm" data-id="${c.id}">Das bin ich</button></div>`).join(""):`<span class="mut">Noch kein Chat gefunden. Tippe im Bot auf „Start" und versuche es erneut.</span>`;
+      L.innerHTML=r.chats.length?r.chats.map(c=>`<div class="row" style="margin-bottom:var(--s2)"><span style="flex:1">${esc(c.name||"Chat")}${c.username?` <span class="mut">@${esc(c.username)}</span>`:""}${c.id===r.linked?" ✓":""}</span><button class="sm" data-id="${c.id}">Das bin ich</button></div>`).join(""):`<span class="mut">Noch kein Chat gefunden. Tippe im Bot auf „Start" und versuche es erneut.</span>`;
       L.querySelectorAll("button[data-id]").forEach(b=>b.onclick=async()=>{b.disabled=true;
-        try{await fh("telegram_link",{chat_id:b.dataset.id,t:Date.now()});L.innerHTML="<span class='up'>Verknüpft. Du solltest gleich eine Nachricht im Bot bekommen.</span>"}
+        try{await fh("telegram_link",{chat_id:b.dataset.id,t:Date.now()});L.innerHTML=`<span class="chip up">✓ Verknüpft</span> <span class="mut">Du solltest gleich eine Nachricht im Bot bekommen.</span>`}
         catch(e){L.innerHTML=`<span class="dn">${esc(e.message)}</span>`}})}
     catch(e){L.innerHTML=`<span class="dn">${esc(e.message)}</span>`}};
-  $("#dg").innerHTML=`<h2>Datenstatus</h2><div class="card"><p class="mut">Prüft, welche Daten (Finnhub, Twelve Data) verfügbar sind.</p><button id="run">Diagnose starten</button><pre id="o"></pre></div>`;
+  $("#dg").innerHTML=`<h2>Datenstatus</h2><div class="card"><p class="mut" style="margin-top:0">Prüft, welche Daten (Finnhub, Twelve Data) verfügbar sind.</p><button id="run" class="sec">Diagnose starten</button><pre id="o"></pre></div>`;
   $("#run").onclick=async()=>{$("#o").textContent="Läuft…";
     try{const r=await fh("diagnose",{});$("#o").textContent=Object.entries(r).map(([k,v])=>`${v.status===200?"✅":"❌"} ${k}  (HTTP ${v.status})\n   ${String(v.sample).slice(0,110).replace(/\n/g," ")}`).join("\n\n")}
     catch(e){$("#o").textContent=e.message}}}
