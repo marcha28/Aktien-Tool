@@ -8,41 +8,182 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--tx:#e8eaed;--mut:#8b93a1;--up:#2ecc71;--dn:#ff5c5c;--ac:#5b9dff}
-*{box-sizing:border-box}html,body{max-width:100%;overflow-x:hidden}main{min-width:0}.card{overflow-x:auto}
-body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,system-ui,sans-serif;padding-bottom:70px}
-header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 14px;display:flex;justify-content:space-between;align-items:center;z-index:5}
-h1{font-size:17px;margin:0}h2{font-size:15px;margin:18px 0 8px}
-main{padding:12px 14px;max-width:760px;margin:auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.mut{color:var(--mut);font-size:13px}.up{color:var(--up)}.dn{color:var(--dn)}
-input,textarea,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#0c0e12;color:var(--tx);padding:10px 12px}
-input:not([type=checkbox]),textarea{width:100%}textarea{resize:vertical}button{background:var(--ac);border:0;color:#fff;cursor:pointer}
-button.sec{background:var(--card);border:1px solid var(--line);color:var(--tx)}
-button.sm{padding:6px 10px;font-size:13px}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;min-width:0;background:none;border-radius:0;color:var(--mut);padding:14px 2px}
-nav button.on{color:var(--tx);border-top:2px solid var(--ac)}
-.tick{font-weight:600}.hide{display:none}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
-td:first-child,th:first-child{text-align:left}
-#chart{height:280px;margin-bottom:8px;width:100%;overflow:hidden}
-.sc{border-left:3px solid var(--ac);padding-left:10px;margin:10px 0}
+/* ---------- Designsystem ---------- */
+:root{color-scheme:dark;
+  --bg:#0f1115;--surface:#161920;--surface-2:#1e222c;--line:#252a35;--line-2:#323846;
+  --tx:#e8eaed;--tx-2:#b9bfca;--mut:#8b93a1;
+  --up:#2ecc71;--up-bg:rgba(46,204,113,.13);--dn:#ff5c5c;--dn-bg:rgba(255,92,92,.13);
+  --warn:#f5b83d;--warn-bg:rgba(245,184,61,.14);--ac:#5b9dff;--ac-bg:rgba(91,157,255,.14);
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
+  --r-sm:8px;--r:12px;--r-lg:16px;--r-pill:999px;
+  --fs-xs:12px;--fs-sm:13px;--fs:15px;--fs-lg:17px;--fs-xl:22px;--fs-2xl:32px;
+  --tap:44px;--nav-h:60px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{max-width:100%;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--tx);font:var(--fs)/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--s4))}
+a{color:var(--ac);text-decoration:none}a:active{opacity:.7}
+.hide{display:none}
+.num,table,.px{font-variant-numeric:tabular-nums}
+
+/* Typografie */
+h1{font-size:var(--fs-xl);font-weight:700;letter-spacing:-.01em;margin:0}
+h2{font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:var(--s5) 0 var(--s2) var(--s1)}
+h2.title{font-size:var(--fs-xl);font-weight:700;text-transform:none;letter-spacing:-.01em;color:var(--tx);margin:var(--s2) 0 var(--s3)}
+h3{font-size:var(--fs);font-weight:600;margin:var(--s4) 0 var(--s2)}
+p{margin:0 0 var(--s2)}
+.mut{color:var(--mut);font-size:var(--fs-sm)}
+.lead{color:var(--tx-2);font-size:var(--fs-sm);margin:0 0 var(--s4)}
+.up{color:var(--up)}.dn{color:var(--dn)}.warn{color:var(--warn)}
+.tick{font-weight:650;letter-spacing:.01em}
+
+/* Layout */
+header{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:var(--s2);
+  padding:calc(var(--s2) + env(safe-area-inset-top)) var(--s4) var(--s2);min-height:52px;
+  background:rgba(15,17,21,.88);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
+header h1{font-size:var(--fs-lg)}
+main{padding:var(--s3) var(--s4) var(--s5);max-width:760px;margin:auto;min-width:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:var(--s2)}
+.row>input,.row>select{flex:1;min-width:0}
+.stack>*+*{margin-top:var(--s2)}
+.gap{height:var(--s3)}
+
+/* Karten und Listen */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s4);margin-bottom:var(--s3);overflow-x:auto}
+.card.hint{border-color:rgba(245,184,61,.55);box-shadow:inset 3px 0 0 var(--warn)}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;margin-bottom:var(--s3)}
+.li{display:flex;align-items:center;gap:var(--s2);min-height:64px;padding:var(--s2) var(--s4) var(--s2) var(--s1);border-bottom:1px solid var(--line);cursor:pointer}
+.li:last-child{border-bottom:0}.li:active{background:var(--surface-2)}
+.li.pad{padding-left:var(--s4)}
+.li .main{flex:1;min-width:0}
+.li .sub{color:var(--mut);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .px{text-align:right;white-space:nowrap}
+.li .chev{color:var(--mut);font-size:20px;line-height:1}
+
+/* Buttons */
+button{font:inherit;font-weight:600;font-size:var(--fs);min-height:var(--tap);padding:10px 16px;border-radius:var(--r);border:1px solid transparent;
+  background:var(--ac);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,opacity .15s;touch-action:manipulation}
+button:active{opacity:.8}button:disabled{opacity:.45;cursor:default}
+button.sec{background:var(--surface-2);border-color:var(--line-2);color:var(--tx)}
+button.ghost{background:none;border-color:transparent;color:var(--tx-2)}
+button.sm{padding:6px 12px;font-size:var(--fs-sm)}
+button.icon{width:var(--tap);padding:0;font-size:18px}
+button.block{width:100%}
+button.danger{color:var(--dn)}
+.btns{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.btns>button{flex:1 1 auto}
+.star{background:none;border:0;color:var(--warn);font-size:22px;width:var(--tap);height:var(--tap);min-height:var(--tap);padding:0;line-height:1;flex:none}
+.star.off{color:var(--mut)}
+
+/* Formulare */
+input,textarea,select{font:inherit;font-size:16px;color:var(--tx);background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r);padding:10px 12px;min-height:var(--tap)}
+input:not([type=checkbox]),textarea,select{width:100%}
+textarea{resize:vertical;line-height:1.45}
+input::placeholder,textarea::placeholder{color:#6b7280}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--ac);outline-offset:-1px;border-color:transparent}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;font-size:15px;
+  background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238b93a1' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--ac);vertical-align:middle}
+label.chk{display:flex;align-items:center;gap:var(--s2);min-height:var(--tap);color:var(--tx-2);font-size:var(--fs-sm)}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+.form .full{grid-column:1/-1}
+.fl{font-size:var(--fs-xs);color:var(--mut);display:block;margin:0 0 2px 2px}
+
+/* Segment-Umschalter */
+.seg{display:flex;gap:3px;padding:3px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-bottom:var(--s3)}
+.seg button{flex:1;background:none;color:var(--mut);border:0;border-radius:9px;min-height:40px;padding:6px 8px;font-size:var(--fs-sm)}
+.seg button.on{background:var(--surface-2);color:var(--tx);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+
+/* Chips und Tags */
+.chip,.tag{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:var(--r-pill);font-size:var(--fs-xs);font-weight:600;line-height:1.4;white-space:nowrap;
+  background:var(--surface-2);color:var(--tx-2);border:1px solid var(--line-2);margin:0 4px 4px 0;vertical-align:middle}
+.chip.up{background:var(--up-bg);color:var(--up);border-color:transparent}
+.chip.dn{background:var(--dn-bg);color:var(--dn);border-color:transparent}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.chip.info{background:var(--ac-bg);color:var(--ac);border-color:transparent}
+.chips{display:flex;flex-wrap:wrap;margin-bottom:-4px}
+
+/* Kennzahlen */
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2) var(--s3)}
+.kv>div{min-width:0}
+.kv .l{display:block;font-size:var(--fs-xs);color:var(--mut)}
+.kv .v{display:block;font-weight:600;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);margin-bottom:var(--s3)}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3)}
+.stat .l{display:block;font-size:var(--fs-xs);color:var(--mut)}
+.stat .v{display:block;font-size:var(--fs-lg);font-weight:650;font-variant-numeric:tabular-nums}
+
+/* Tabellen: horizontal scrollbar, erste Spalte fix */
+.tbl{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 calc(-1 * var(--s4));padding:0 var(--s4)}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+th{font-size:var(--fs-xs);font-weight:600;color:var(--mut);padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;vertical-align:bottom}
+td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;vertical-align:top}
+tr:last-child td{border-bottom:0}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+.tbl td:first-child,.tbl th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);padding-right:10px}
+tr[data-t],tr[data-id]{cursor:pointer}
+tr[data-t]:active td,tr[data-id]:active td{background:var(--surface-2)}
+td .mut{font-size:var(--fs-xs)}
+
+/* Einklappbare Abschnitte */
+details.acc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:var(--s2)}
+details.acc>summary{list-style:none;cursor:pointer;min-height:52px;padding:var(--s3) var(--s4);display:flex;align-items:center;gap:var(--s2);font-weight:600}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary .mut{font-weight:400;margin-left:auto;text-align:right}
+details.acc>summary::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);margin:-4px 2px 0 var(--s2);transition:transform .2s}
+details.acc[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+details.acc>.acc-b{padding:0 var(--s4) var(--s4);overflow-x:auto}
+details.plain>summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer}
+
+/* Aktienseite */
+.hero{padding:var(--s4)}
+.hero .px{font-size:var(--fs-2xl);font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.hero .chg{font-size:var(--fs);font-weight:600;margin-left:var(--s2)}
+#chart{height:260px;width:100%;overflow:hidden;border-radius:var(--r-lg);border:1px solid var(--line);margin-bottom:var(--s3);background:var(--bg)}
+.sc{border-left:3px solid var(--line-2);padding:2px 0 2px var(--s3);margin:var(--s4) 0 0;color:var(--tx-2);font-size:var(--fs-sm)}
+.sc b{display:block;color:var(--tx);font-size:var(--fs);margin-bottom:2px}
 .sc.no{border-color:var(--dn)}.sc.go{border-color:var(--up)}
-.tag{display:inline-block;background:#222836;border-radius:6px;padding:1px 7px;font-size:12px;margin-right:4px}
-pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--mut)}
-a{color:var(--ac)}
-.star{background:none;border:0;color:#f5a623;font-size:22px;padding:0 6px;line-height:1}
+.plan{display:grid;gap:var(--s2)}
+.pl{background:var(--surface-2);border-radius:var(--r);padding:var(--s3)}
+.pl .hd{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);margin-bottom:var(--s2);font-weight:600}
+.pl .hd .chip{margin:0}
+
+/* Navigation unten */
+nav{position:fixed;bottom:0;left:0;right:0;z-index:20;display:flex;justify-content:center;
+  background:rgba(22,25,32,.92);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);
+  border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;max-width:120px;min-width:0;min-height:var(--nav-h);flex-direction:column;gap:3px;background:none;border:0;border-radius:0;
+  color:var(--mut);padding:8px 2px 6px;font-size:11px;font-weight:500}
+nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--ac)}
+
+/* Kalender */
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.cd{min-height:62px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px;font-size:11px;overflow:hidden}
-.cd b{display:block;color:var(--mut);font-weight:400}.cd.today{border-color:var(--ac)}
-.ev{display:block;background:#222836;border-radius:4px;padding:0 3px;margin-top:2px;font-size:10px;cursor:pointer;overflow:hidden}
-.ev.fav{background:#5b4a14;color:#ffd77a}
-.card.hint{border-color:#f5a623}
-tr[data-t]{cursor:pointer}
-nav button{font-size:12px}
-.disc{font-size:12px;color:var(--mut);margin-top:16px}
+.cal .wd{text-align:center;font-size:11px;color:var(--mut);padding-bottom:2px}
+.cd{min-height:58px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:3px;font-size:11px;overflow:hidden}
+.cd b{display:block;color:var(--mut);font-weight:500;padding:0 2px}
+.cd.today{border-color:var(--ac)}.cd.today b{color:var(--ac);font-weight:700}
+.ev{display:block;background:var(--surface-2);color:var(--tx-2);border-radius:4px;padding:1px 3px;margin-top:2px;font-size:10px;font-weight:600;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:clip}
+.ev.fav{background:var(--warn-bg);color:var(--warn)}
+
+/* Lade- und Leerzustände */
+.skel{border-radius:var(--r-lg);height:64px;margin-bottom:var(--s3);
+  background:linear-gradient(90deg,var(--surface) 0%,var(--surface-2) 45%,var(--surface) 90%);background-size:220% 100%;animation:shimmer 1.3s ease-in-out infinite}
+.skel.ln{display:inline-block;height:12px;border-radius:6px;margin:0;vertical-align:middle}
+@keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.empty{text-align:center;padding:var(--s5) var(--s4);color:var(--mut);font-size:var(--fs-sm)}
+.empty .ic{display:block;font-size:26px;line-height:1;margin-bottom:var(--s2);opacity:.7}
+.empty button{margin-top:var(--s3)}
+.err{color:var(--dn);font-size:var(--fs-sm)}
+
+/* Sonstiges */
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--mut);margin:var(--s2) 0 0}
+.disc{font-size:var(--fs-xs);color:var(--mut);margin:var(--s5) var(--s1) 0;padding-top:var(--s3);border-top:1px solid var(--line)}
+.note-b{white-space:pre-wrap;margin-top:var(--s2)}
+.auth{max-width:400px;margin:14vh auto 0}
+@media (min-width:600px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.filters{grid-template-columns:repeat(3,1fr)}#chart{height:320px}}
 </style>
 </head>
 <body>
@@ -58,6 +199,22 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const f=(n,d=2)=>n==null||isNaN(n)?"–":Number(n).toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
 const pc=n=>n==null||isNaN(n)?"–":`<span class="${n>=0?"up":"dn"}">${n>=0?"+":""}${f(n)} %</span>`;
 let session=null,watch=[],tab="watch",cache={},searchName={};
+/* ---------- UI-Bausteine ---------- */
+const skel=(n=3,h=64)=>Array.from({length:n},()=>`<div class="skel" style="height:${h}px" aria-hidden="true"></div>`).join("");
+const skelLn=(w=60)=>`<span class="skel ln" style="width:${w}px" aria-label="lädt"></span>`;
+const empty=(ic,txt,extra="")=>`<div class="empty"><span class="ic" aria-hidden="true">${ic}</span>${txt}${extra}</div>`;
+const chip=(txt,cls="")=>`<span class="chip ${cls}">${txt}</span>`;
+const kv=items=>`<div class="kv">${items.map(([l,v])=>`<div><span class="l">${l}</span><span class="v">${v}</span></div>`).join("")}</div>`;
+const tbl=h=>`<div class="tbl">${h}</div>`;
+const acc=(title,meta,body,open=false)=>`<details class="acc"${open?" open":""}><summary>${title}${meta?`<span class="mut">${meta}</span>`:""}</summary><div class="acc-b">${body}</div></details>`;
+const ICON={
+  watch:'<path d="M4 6h16M4 12h16M4 18h10"/>',
+  signals:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  kurz:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'};
+const NAV=[["watch","Watchlist"],["signals","Signale"],["kurz","Kurz"],["cal","Kalender"],["more","Mehr"]];
+const NAVKEY={fav:"watch",journal:"more",notes:"more",diag:"more"};
 
 /* ---------- Finnhub über Edge Function ---------- */
 async function fh(path,params={}){
@@ -260,10 +417,12 @@ async function buildPrompt(ctx,earn){
 
 /* ---------- Auth ---------- */
 function loginView(){
-  $("#app").innerHTML=`<main><div class="card" style="margin-top:12vh"><h1>Aktien-Tool</h1><p class="mut">Anmeldung</p>
-  <input id="em" type="email" placeholder="E-Mail" autocomplete="email"><div style="height:8px"></div>
-  <input id="pw" type="password" placeholder="Passwort (min. 8 Zeichen)" autocomplete="current-password"><div style="height:10px"></div>
-  <div class="row"><button id="in">Anmelden</button><button id="up" class="sec">Registrieren</button></div><p style="margin:10px 0 0"><a href="#" id="fg">Passwort vergessen?</a></p><p id="msg" class="mut"></p></div></main>`;
+  $("#app").innerHTML=`<main><div class="auth"><h1 style="margin-bottom:4px">Aktien-Tool</h1><p class="lead">Anmeldung</p><div class="card stack">
+  <label><span class="fl">E-Mail</span><input id="em" type="email" autocomplete="email" inputmode="email"></label>
+  <label><span class="fl">Passwort (mindestens 8 Zeichen)</span><input id="pw" type="password" autocomplete="current-password"></label>
+  <div class="btns" style="padding-top:4px"><button id="in">Anmelden</button><button id="up" class="sec">Registrieren</button></div>
+  <p style="margin:0"><a href="#" id="fg" style="display:inline-block;padding:10px 0">Passwort vergessen?</a></p><p id="msg" class="mut" role="status" style="margin:0"></p></div></div></main>`;
+  $("#pw").onkeydown=e=>{if(e.key==="Enter")$("#in").click()};
   $("#in").onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#em").value,password:$("#pw").value});if(error)$("#msg").textContent=error.message};
   $("#fg").onclick=async e=>{e.preventDefault();const em=$("#em").value.trim();
     if(!em){$("#msg").textContent="Bitte oben deine E-Mail eintragen.";return}
@@ -274,9 +433,9 @@ function loginView(){
 }
 
 function recoveryView(){
-  $("#app").innerHTML=`<main><div class="card" style="margin-top:12vh"><h1>Neues Passwort</h1><p class="mut">Wähle ein neues Passwort (mindestens 8 Zeichen).</p>
-  <input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password"><div style="height:10px"></div>
-  <button id="sv">Speichern</button><p id="msg" class="mut"></p></div></main>`;
+  $("#app").innerHTML=`<main><div class="auth"><h1 style="margin-bottom:4px">Neues Passwort</h1><p class="lead">Wähle ein neues Passwort (mindestens 8 Zeichen).</p><div class="card stack">
+  <input id="np" type="password" placeholder="Neues Passwort" autocomplete="new-password" aria-label="Neues Passwort">
+  <button id="sv" class="block">Speichern</button><p id="msg" class="mut" role="status" style="margin:0"></p></div></div></main>`;
   $("#sv").onclick=async()=>{const v=$("#np").value;if(v.length<8){$("#msg").textContent="Mindestens 8 Zeichen.";return}
     const {error}=await sb.auth.updateUser({password:v});
     if(error){$("#msg").textContent=error.message;return}
@@ -284,44 +443,55 @@ function recoveryView(){
 
 /* ---------- Layout ---------- */
 function shell(){
-  $("#app").innerHTML=`<header><h1>Aktien-Tool</h1><button class="sec sm" id="out">Abmelden</button></header><main id="v"></main>
-  <nav><button data-t="watch">Watchlist</button><button data-t="fav">★</button><button data-t="cal">Kalender</button><button data-t="signals">Signale</button><button data-t="kurz">Kurz</button><button data-t="journal">Journal</button><button data-t="notes">Notizen</button><button data-t="diag">Status</button></nav>`;
-  $("#out").onclick=()=>sb.auth.signOut();
-  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.t));
+  $("#app").innerHTML=`<header><h1>Aktien-Tool</h1></header><main id="v"></main>
+  <nav aria-label="Hauptnavigation">${NAV.map(([k,l])=>`<button data-t="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}</button>`).join("")}</nav>`;
+  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{go(b.dataset.t);scrollTo(0,0)});
   const hm=location.hash.match(/^#\/stock\/([A-Za-z0-9.\-]{1,12})(?:\/(A2?|B))?$/);
   if(hm){stockTrig=hm[2]||null;go("stock",hm[1].toUpperCase())}else go(tab);
 }
 let stockTrig=null;
-function go(t,arg){tab=t;if(t!=="stock"&&location.hash.startsWith("#/"))history.replaceState(null,"",location.pathname);document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,signals:viewSignals,kurz:viewKurz,journal:viewJournal,notes:viewNotes,diag:viewDiag,stock:()=>viewStock(arg)})[t]()}
+function go(t,arg){tab=t;if(t!=="stock"&&location.hash.startsWith("#/"))history.replaceState(null,"",location.pathname);const nk=NAVKEY[t]||t;document.querySelectorAll("nav button").forEach(b=>{const on=b.dataset.t===nk;b.classList.toggle("on",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
+  ({watch:()=>viewWatch(false),fav:()=>viewWatch(true),cal:viewCal,signals:viewSignals,kurz:viewKurz,journal:viewJournal,notes:viewNotes,diag:viewDiag,more:viewMore,stock:()=>viewStock(arg)})[t]()}
+function viewMore(){
+  const it=[["journal","📒","Journal","Eigene Trades erfassen und auswerten"],["notes","📝","Notizen","Gemeinsame Notizen und Hinweise"],["diag","⚙️","Status","Konto, Telegram, Datenstatus"]];
+  $("#v").innerHTML=`<h2 class="title">Mehr</h2><div class="list">${it.map(([k,ic,t,d])=>`<div class="li pad" data-go="${k}" role="button"><span aria-hidden="true" style="font-size:20px;width:28px">${ic}</span><div class="main"><b>${t}</b><div class="sub">${d}</div></div><span class="chev" aria-hidden="true">›</span></div>`).join("")}</div>
+  <button class="sec block" id="out">Abmelden</button>
+  <p class="disc">Analyse- und Szenarioinstrument, keine Anlageberatung oder Kaufempfehlung.</p>`;
+  document.querySelectorAll("[data-go]").forEach(el=>el.onclick=()=>go(el.dataset.go));
+  $("#out").onclick=()=>sb.auth.signOut()}
 
 async function loadWatch(){const {data}=await sb.from("watchlist").select("*").order("created_at");watch=data||[]}
 
 /* ---------- Watchlist / Favoriten ---------- */
 async function toggleFav(w){const {error}=await sb.from("watchlist").update({favorite:!w.favorite}).eq("ticker",w.ticker);if(!error)w.favorite=!w.favorite}
 async function viewWatch(fav=false){
+  const head=`<div class="seg" role="tablist"><button data-w="watch" class="${fav?"":"on"}" role="tab" aria-selected="${!fav}">Alle</button><button data-w="fav" class="${fav?"on":""}" role="tab" aria-selected="${fav}">★ Favoriten</button></div>`;
+  $("#v").innerHTML=head+skel(5,64);
+  document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>go(b.dataset.w));
   await loadWatch();
   const items=fav?watch.filter(w=>w.favorite):[...watch].sort((a,b)=>(b.favorite-a.favorite));
-  $("#v").innerHTML=`${fav?`<h2 style="margin-top:0">Favoriten</h2>`:`<div class="row" style="margin-bottom:10px"><input id="q" placeholder="Ticker oder Firmenname (z. B. NVDA, Tesla)"><button id="add">+</button></div><div id="res"></div>`}
-  <div id="list"></div>${items.length?"":(fav?`<div class="card mut">Noch keine Favoriten. Tippe in der Watchlist auf den Stern.</div>`:`<div class="card"><p>Noch leer.</p><button id="sug">Vorschlagsliste laden (Mag7 + 8 weitere)</button></div>`)}
+  $("#v").innerHTML=`${head}${fav?"":`<div class="row" style="margin-bottom:var(--s3)"><input id="q" type="search" enterkeyhint="search" placeholder="Ticker oder Firmenname (z. B. NVDA, Tesla)" aria-label="Aktie suchen"><button id="add" class="icon" aria-label="Suchen">＋</button></div><div id="res"></div>`}
+  ${items.length?`<div class="list" id="list"></div>`:(fav?`<div class="card">${empty("☆","Noch keine Favoriten.<br>Tippe in der Watchlist auf den Stern.")}</div>`:`<div class="card">${empty("📈","Die Watchlist ist noch leer.",`<br><button id="sug">Vorschlagsliste laden (Mag7 + 8 weitere)</button>`)}</div>`)}
   <p class="disc">Analyse- und Szenarioinstrument, keine Anlageberatung oder Kaufempfehlung. Daten können verzögert oder fehlerhaft sein. Watchlist und Favoriten gelten für alle Nutzer gemeinsam.</p>`;
+  document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>go(b.dataset.w));
   if($("#sug"))$("#sug").onclick=async()=>{await sb.from("watchlist").upsert(SUGGEST.map(t=>({ticker:t})),{onConflict:"ticker",ignoreDuplicates:true});viewWatch(fav)};
   if(!fav){$("#add").onclick=search;$("#q").onkeydown=e=>{if(e.key==="Enter")search()}}
-  const list=$("#list");
+  const list=$("#list");if(!list)return;
   for(const w of items){
-    list.insertAdjacentHTML("beforeend",`<div class="card row" data-t="${esc(w.ticker)}" style="cursor:pointer"><div class="row" style="justify-content:flex-start;gap:6px"><button class="star" data-s="${esc(w.ticker)}">${w.favorite?"★":"☆"}</button><div><span class="tick">${esc(w.ticker)}</span><div class="mut">${esc(w.name||"")}</div></div></div><div id="p-${esc(w.ticker)}" style="text-align:right">…</div></div>`)}
-  list.querySelectorAll(".card").forEach(el=>el.onclick=()=>go("stock",el.dataset.t));
+    list.insertAdjacentHTML("beforeend",`<div class="li" data-t="${esc(w.ticker)}" role="button"><button class="star${w.favorite?"":" off"}" data-s="${esc(w.ticker)}" aria-label="${w.favorite?"Favorit entfernen":"Als Favorit markieren"}" aria-pressed="${!!w.favorite}">${w.favorite?"★":"☆"}</button><div class="main"><span class="tick">${esc(w.ticker)}</span><div class="sub">${esc(w.name||"")}</div></div><div class="px" id="p-${esc(w.ticker)}">${skelLn(56)}<div style="margin-top:6px">${skelLn(44)}</div></div></div>`)}
+  list.querySelectorAll(".li").forEach(el=>el.onclick=()=>go("stock",el.dataset.t));
   list.querySelectorAll(".star").forEach(b=>b.onclick=async e=>{e.stopPropagation();const w=watch.find(x=>x.ticker===b.dataset.s);await toggleFav(w);viewWatch(fav)});
   for(const w of items){try{const q=await fh("quote",{symbol:w.ticker});const el=document.getElementById("p-"+w.ticker);
-    if(el&&(tab==="watch"||tab==="fav"))el.innerHTML=`${f(q.c)}<div>${pc(q.dp)}</div>`}catch(e){const el=document.getElementById("p-"+w.ticker);if(el)el.innerHTML=`<span class="mut">n/a</span>`}}
+    if(el&&(tab==="watch"||tab==="fav"))el.innerHTML=`<div style="font-weight:600">${f(q.c)}</div><div class="mut" style="font-weight:600">${pc(q.dp)}</div>`}catch(e){const el=document.getElementById("p-"+w.ticker);if(el)el.innerHTML=`<span class="mut">n/a</span>`}}
 }
 async function search(){
   const q=$("#q").value.trim();if(!q)return;
+  $("#res").innerHTML=skel(2,56);
   try{const r=await fh("search",{q});const items=(r.result||[]).filter(x=>!x.symbol.includes(".")||/\.DE$/.test(x.symbol)).slice(0,8);
-    $("#res").innerHTML=items.map(x=>`<div class="card row" data-open="${esc(x.symbol)}" data-n="${esc(x.description)}" style="cursor:pointer"><div><span class="tick">${esc(x.symbol)}</span> <span class="mut">${esc(x.description)}</span></div><button class="sm" data-s="${esc(x.symbol)}" data-n="${esc(x.description)}">Hinzufügen</button></div>`).join("")||`<p class="mut">Nichts gefunden.</p>`;
+    $("#res").innerHTML=items.length?`<h2>Suchergebnisse</h2><div class="list">${items.map(x=>`<div class="li pad" data-open="${esc(x.symbol)}" data-n="${esc(x.description)}" role="button"><div class="main"><span class="tick">${esc(x.symbol)}</span><div class="sub">${esc(x.description)}</div></div><button class="sec sm" data-s="${esc(x.symbol)}" data-n="${esc(x.description)}">＋ Hinzufügen</button></div>`).join("")}</div><h2>Watchlist</h2>`:`<div class="card">${empty("🔍","Nichts gefunden.")}</div>`;
     $("#res").querySelectorAll("[data-open]").forEach(el=>el.onclick=()=>{searchName[el.dataset.open]=el.dataset.n;go("stock",el.dataset.open)});
     $("#res").querySelectorAll("button").forEach(b=>b.onclick=async e=>{e.stopPropagation();await sb.from("watchlist").upsert({ticker:b.dataset.s,name:b.dataset.n},{onConflict:"ticker",ignoreDuplicates:true});viewWatch(false)})
-  }catch(e){$("#res").innerHTML=`<p class="dn">${esc(e.message)}</p>`}}
+  }catch(e){$("#res").innerHTML=`<p class="err">${esc(e.message)}</p>`}}
 
 /* ---------- Aktien-Detail ---------- */
 async function viewStock(t){
