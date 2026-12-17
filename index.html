@@ -165,7 +165,7 @@ nav button.on{color:var(--ac)}
 .cd b{display:block;color:var(--mut);font-weight:500;padding:0 2px}
 .cd.today{border-color:var(--ac)}.cd.today b{color:var(--ac);font-weight:700}
 .ev{display:block;background:var(--surface-2);color:var(--tx-2);border-radius:4px;padding:1px 3px;margin-top:2px;font-size:10px;font-weight:600;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:clip}
-.ev.fav{background:var(--warn-bg);color:var(--warn)}
+.ev.fav{background:var(--warn-bg);color:var(--warn);box-shadow:inset 2px 0 0 var(--warn)}
 
 /* Lade- und Leerzustände */
 .skel{border-radius:var(--r-lg);height:64px;margin-bottom:var(--s3);
@@ -675,24 +675,24 @@ async function viewCal(){
   const now=new Date(),base=new Date(Date.UTC(now.getFullYear(),now.getMonth()+calOff,1));
   const y=base.getUTCFullYear(),m=base.getUTCMonth(),last=new Date(Date.UTC(y,m+1,0));
   const iso=d=>d.toISOString().slice(0,10),todayIso=iso(new Date());
-  $("#v").innerHTML=`<div class="row" style="margin-bottom:10px"><button class="sec sm" id="pm">←</button><h2 style="margin:0">${base.toLocaleDateString("de-DE",{month:"long",year:"numeric",timeZone:"UTC"})}</h2><button class="sec sm" id="nm">→</button></div><div id="c" class="mut">Lade…</div>`;
+  $("#v").innerHTML=`<div class="row" style="margin-bottom:var(--s3)"><button class="sec icon" id="pm" aria-label="Vorheriger Monat">‹</button><h2 class="title" style="margin:0;font-size:var(--fs-lg)">${base.toLocaleDateString("de-DE",{month:"long",year:"numeric",timeZone:"UTC"})}</h2><button class="sec icon" id="nm" aria-label="Nächster Monat">›</button></div><div id="c">${skel(1,340)}${skel(1,160)}</div>`;
   $("#pm").onclick=()=>{calOff--;viewCal()};$("#nm").onclick=()=>{calOff++;viewCal()};
-  if(!watch.length){$("#c").innerHTML=`<div class="card">Die Watchlist ist leer. Füge zuerst Aktien hinzu.</div>`;return}
+  if(!watch.length){$("#c").innerHTML=`<div class="card">${empty("📅","Die Watchlist ist leer. Füge zuerst Aktien hinzu.")}</div>`;return}
   try{
     const map=new Map(watch.map(w=>[w.ticker,w]));
     const res=await Promise.all(watch.map(w=>fh("calendar/earnings",{symbol:w.ticker,from:iso(base),to:iso(last)}).then(r=>r.earningsCalendar||[]).catch(()=>[])));
     const ev=res.flat().filter(x=>map.has(x.symbol)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.symbol<b.symbol?-1:1);
     const by={};ev.forEach(x=>(by[x.date]=by[x.date]||[]).push(x));
     const off=(base.getUTCDay()+6)%7;
-    let g=["Mo","Di","Mi","Do","Fr","Sa","So"].map(d=>`<div class="mut" style="text-align:center;font-size:11px">${d}</div>`).join("");
+    let g=["Mo","Di","Mi","Do","Fr","Sa","So"].map(d=>`<div class="wd">${d}</div>`).join("");
     for(let i=0;i<off;i++)g+=`<div></div>`;
     for(let d=1;d<=last.getUTCDate();d++){
       const key=iso(new Date(Date.UTC(y,m,d)));
-      g+=`<div class="cd ${key===todayIso?"today":""}"><b>${d}</b>${(by[key]||[]).map(x=>`<span class="ev ${map.get(x.symbol).favorite?"fav":""}" data-t="${esc(x.symbol)}">${esc(x.symbol)}</span>`).join("")}</div>`}
+      g+=`<div class="cd ${key===todayIso?"today":""}"><b>${d}</b>${(by[key]||[]).map(x=>`<span class="ev ${map.get(x.symbol).favorite?"fav":""}" data-t="${esc(x.symbol)}">${esc(x.symbol.replace(".DE",""))}</span>`).join("")}</div>`}
     const hour=h=>h==="bmo"?"vor Öffnung":h==="amc"?"nach Schluss":"–";
-    $("#c").innerHTML=`<div class="cal">${g}</div><h2>Termine im Monat</h2>`+(ev.length?`<div class="card"><table><tr><th>Datum</th><th>Aktie</th><th>Zeit</th><th>EPS-Schätzung</th></tr>${ev.map(x=>`<tr data-t="${esc(x.symbol)}"><td>${esc(x.date.slice(8,10)+"."+x.date.slice(5,7)+".")}</td><td>${map.get(x.symbol).favorite?"★ ":""}${esc(x.symbol)}</td><td>${hour(x.hour)}</td><td>${f(x.epsEstimate)}</td></tr>`).join("")}</table></div>`:`<div class="card mut">Keine Earnings von Aktien der Watchlist in diesem Monat.</div>`)+`<p class="mut">Gelb markiert = Favorit. Termine können sich noch verschieben.</p>`;
+    $("#c").innerHTML=`<div class="cal">${g}</div><h2>Termine im Monat</h2>`+(ev.length?`<div class="card">${tbl(`<table><tr><th>Aktie</th><th style="text-align:left">Datum</th><th style="text-align:left">Zeit</th><th>EPS-Schätzung</th></tr>${ev.map(x=>`<tr data-t="${esc(x.symbol)}"><td><b>${map.get(x.symbol).favorite?'<span class="warn">★</span> ':""}${esc(x.symbol)}</b></td><td style="text-align:left">${esc(x.date.slice(8,10)+"."+x.date.slice(5,7)+".")}</td><td style="text-align:left">${hour(x.hour)}</td><td>${f(x.epsEstimate)}</td></tr>`).join("")}</table>`)}</div>`:`<div class="card">${empty("🗓️","Keine Earnings von Aktien der Watchlist in diesem Monat.")}</div>`)+`<p class="mut" style="margin:var(--s2) var(--s1)">Gelb mit Randstrich bzw. ★ = Favorit. Termine können sich noch verschieben.</p>`;
     document.querySelectorAll("#c [data-t]").forEach(el=>el.onclick=()=>go("stock",el.dataset.t));
-  }catch(e){$("#c").innerHTML=`<span class="dn">${esc(e.message)}</span>`}
+  }catch(e){$("#c").innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
 
 /* ---------- Notizen (für alle Nutzer sichtbar) ---------- */
@@ -773,26 +773,27 @@ function tradeForm(t,me){
 let sf={mk:"",kd:"",st:"",src:"",per:""};
 const stLabel={offen:"offen",stop:"Stop",ziel1:"Ziel 1",ziel2:"Ziel 2",abgelaufen:"abgelaufen"};
 async function viewSignals(){
-  $("#v").innerHTML=`<h2 style="margin-top:0">Signale</h2><p class="mut">Alle per Schlusskurs bestätigten Signale, unabhängig von Käufen. Stop 1,5 × ATR, Ziel 1 = 2 × ATR, Ziel 2 = 3 × ATR, max. 20 Handelstage, ab Schlusskurs des Signaltags. „Rückgerechnet" = nachträglich über die letzten Monate berechnet, „Live" = seit Start des Protokolls.</p><div id="ao"></div><div id="sg"></div>`;
+  $("#v").innerHTML=`<h2 class="title">Signale</h2><p class="lead">Alle per Schlusskurs bestätigten Signale, unabhängig von Käufen. Stop 1,5 × ATR, Ziel 1 = 2 × ATR, Ziel 2 = 3 × ATR, max. 20 Handelstage, ab Schlusskurs des Signaltags. „Rückgerechnet" = nachträglich über die letzten Monate berechnet, „Live" = seit Start des Protokolls.</p><div id="ao"></div><div id="sg">${skel(1,110)}${skel(1,160)}${skel(1,300)}</div>`;
   alertsOverview($("#ao"));
   const {data,error}=await sb.from("signals").select("*").order("signal_date",{ascending:false}).limit(1000);
-  const el=$("#sg");if(error){el.innerHTML=`<span class="dn">${esc(error.message)}</span>`;return}
+  const el=$("#sg");if(error){el.innerHTML=`<p class="err">${esc(error.message)}</p>`;return}
   const now=Date.now(),per={"30":30,"90":90};
   const rows=(data||[]).filter(r=>(!sf.mk||(sf.mk==="ok")===r.market_ok)&&(!sf.kd||r.kind===sf.kd)&&(!sf.src||r.src===sf.src)&&(!sf.st||(sf.st==="open"?!r.closed:r.closed))&&(!sf.per||now-new Date(r.signal_date)<=per[sf.per]*864e5));
   const stat=a=>{const n=a.length,c=a.filter(x=>x.closed),t1=a.filter(x=>x.status==="ziel1"||x.status==="ziel2"),sp=a.filter(x=>x.status==="stop"),av=k=>n?a.reduce((s,x)=>s+(+x[k]||0),0)/n:null;
     return {n,open:n-c.length,t1:t1.length,sp:sp.length,t2:a.filter(x=>x.status==="ziel2").length,zone:a.filter(x=>x.zone_hit).length,up:av("max_up"),dn:av("max_dn"),last:av("last_pct")}};
-  const line=(l,s)=>`<tr><td style="text-align:left">${l}</td><td>${s.n}</td><td>${s.n?f(s.t1/s.n*100,0)+" %":"–"}</td><td>${s.n?f(s.sp/s.n*100,0)+" %":"–"}</td><td>${s.n?f(s.zone/s.n*100,0)+" %":"–"}</td><td>${s.up==null?"–":pc(s.up)}</td><td>${s.dn==null?"–":pc(s.dn)}</td></tr>`;
+  const line=(l,s)=>`<tr><td>${l}</td><td>${s.n}</td><td>${s.n?f(s.t1/s.n*100,0)+" %":"–"}</td><td>${s.n?f(s.sp/s.n*100,0)+" %":"–"}</td><td>${s.n?f(s.zone/s.n*100,0)+" %":"–"}</td><td>${s.up==null?"–":pc(s.up)}</td><td>${s.dn==null?"–":pc(s.dn)}</td></tr>`;
   const ok=rows.filter(r=>r.market_ok),bad=rows.filter(r=>!r.market_ok);
-  el.innerHTML=`<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">
-    <select id="gm"><option value="">Markt: alle</option><option value="ok" ${sf.mk==="ok"?"selected":""}>Markt stark (über SMA50)</option><option value="bad" ${sf.mk==="bad"?"selected":""}>Markt schwach</option></select>
-    <select id="gk"><option value="">A + A2</option><option value="A" ${sf.kd==="A"?"selected":""}>A (20-Tage-Hoch)</option><option value="A2" ${sf.kd==="A2"?"selected":""}>A2 (5-Tage-Hoch)</option></select>
-    <select id="gs"><option value="">Offen + beendet</option><option value="open" ${sf.st==="open"?"selected":""}>Nur offen</option><option value="closed" ${sf.st==="closed"?"selected":""}>Nur beendet</option></select>
-    <select id="gr"><option value="">Rückgerechnet + Live</option><option value="live" ${sf.src==="live"?"selected":""}>Nur Live</option><option value="backfill" ${sf.src==="backfill"?"selected":""}>Nur rückgerechnet</option></select>
-    <select id="gp"><option value="">Alle Zeiträume</option><option value="30" ${sf.per==="30"?"selected":""}>30 Tage</option><option value="90" ${sf.per==="90"?"selected":""}>90 Tage</option></select></div></div>
-    <div class="card" style="overflow-x:auto"><table><tr><th style="text-align:left"></th><th>Anzahl</th><th>Ziel 1</th><th>Stop</th><th>Zone</th><th>Ø max ↑</th><th>Ø max ↓</th></tr>${line("<b>Alle</b>",stat(rows))}${line("Markt stark",stat(ok))}${line("Markt schwach",stat(bad))}</table>
-    <p class="mut" style="margin:6px 0 0">Ziel 1 / Stop = Anteil der Signale, die zuerst Ziel 1 bzw. den Stop erreichten (die übrigen sind offen oder abgelaufen). Zone = Kurs ist später in die Einstiegsrange zurückgekommen. Max ↑/↓ = größte Bewegung nach oben/unten seit dem Signal. Keine Gebühren, kein Spread.</p></div>
-    <div style="overflow-x:auto"><table><tr><th style="text-align:left">Datum</th><th style="text-align:left">Aktie</th><th>Art</th><th>Schluss</th><th>Status</th><th>Max ↑</th><th>Max ↓</th><th>Jetzt</th></tr>
-    ${rows.slice(0,300).map(r=>`<tr data-t="${esc(r.ticker)}" style="cursor:pointer"><td style="text-align:left">${esc(new Date(r.signal_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td style="text-align:left"><b>${esc(r.ticker.replace(".DE",""))}</b>${r.market_ok?"":` <span class="mut">(Markt schwach)</span>`}</td><td>${esc(r.kind)}</td><td>${f(r.close)}</td><td>${r.status==="ziel1"||r.status==="ziel2"?`<span class="up">${stLabel[r.status]}</span>`:r.status==="stop"?`<span class="dn">Stop</span>`:`<span class="mut">${esc(stLabel[r.status]||r.status)}</span>`}${r.closed?"":` · ${r.days} T.`}</td><td>${pc(+r.max_up)}</td><td>${pc(+r.max_dn)}</td><td>${pc(+r.last_pct)}</td></tr>`).join("")||`<tr><td colspan="8" class="mut">Noch keine Signale.</td></tr>`}</table></div>`;
+  const sChip=r=>r.status==="ziel1"||r.status==="ziel2"?chip("✓ "+stLabel[r.status],"up"):r.status==="stop"?chip("✕ Stop","dn"):r.status==="offen"?chip("○ offen","info"):r.status==="fehlausbruch"?chip("✕ Fehlausbruch","dn"):chip(esc(stLabel[r.status]||r.status));
+  el.innerHTML=`<h2>Filter</h2><div class="filters" style="margin-bottom:var(--s3)">
+    <select id="gm" aria-label="Markt"><option value="">Markt: alle</option><option value="ok" ${sf.mk==="ok"?"selected":""}>Markt stark (über SMA50)</option><option value="bad" ${sf.mk==="bad"?"selected":""}>Markt schwach</option></select>
+    <select id="gk" aria-label="Art"><option value="">A + A2</option><option value="A" ${sf.kd==="A"?"selected":""}>A (20-Tage-Hoch)</option><option value="A2" ${sf.kd==="A2"?"selected":""}>A2 (5-Tage-Hoch)</option></select>
+    <select id="gs" aria-label="Status"><option value="">Offen + beendet</option><option value="open" ${sf.st==="open"?"selected":""}>Nur offen</option><option value="closed" ${sf.st==="closed"?"selected":""}>Nur beendet</option></select>
+    <select id="gr" aria-label="Quelle"><option value="">Rückgerechnet + Live</option><option value="live" ${sf.src==="live"?"selected":""}>Nur Live</option><option value="backfill" ${sf.src==="backfill"?"selected":""}>Nur rückgerechnet</option></select>
+    <select id="gp" aria-label="Zeitraum"><option value="">Alle Zeiträume</option><option value="30" ${sf.per==="30"?"selected":""}>30 Tage</option><option value="90" ${sf.per==="90"?"selected":""}>90 Tage</option></select></div>
+    <h2>Auswertung</h2><div class="card"><div class="tbl"><table><tr><th></th><th>Anzahl</th><th>Ziel 1</th><th>Stop</th><th>Zone</th><th>Ø max ↑</th><th>Ø max ↓</th></tr>${line("<b>Alle</b>",stat(rows))}${line("Markt stark",stat(ok))}${line("Markt schwach",stat(bad))}</table></div>
+    <p class="mut" style="margin:var(--s3) 0 0">Ziel 1 / Stop = Anteil der Signale, die zuerst Ziel 1 bzw. den Stop erreichten (die übrigen sind offen oder abgelaufen). Zone = Kurs ist später in die Einstiegsrange zurückgekommen. Max ↑/↓ = größte Bewegung nach oben/unten seit dem Signal. Keine Gebühren, kein Spread.</p></div>
+    <h2>Protokoll (${rows.length})</h2>${rows.length?`<div class="card"><div class="tbl"><table><tr><th>Aktie</th><th style="text-align:left">Datum</th><th>Art</th><th>Schluss</th><th style="text-align:left">Status</th><th>Max ↑</th><th>Max ↓</th><th>Jetzt</th></tr>
+    ${rows.slice(0,300).map(r=>`<tr data-t="${esc(r.ticker)}"><td><b>${esc(r.ticker.replace(".DE",""))}</b>${r.market_ok?"":`<div class="mut">Markt schwach</div>`}</td><td style="text-align:left">${esc(new Date(r.signal_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td>${esc(r.kind)}</td><td>${f(r.close)}</td><td style="text-align:left">${sChip(r)}${r.closed?"":`<span class="mut">${r.days} T.</span>`}</td><td>${pc(+r.max_up)}</td><td>${pc(+r.max_dn)}</td><td>${pc(+r.last_pct)}</td></tr>`).join("")}</table></div></div>`:`<div class="card">${empty("📡","Noch keine Signale.")}</div>`}`;
   const rf=()=>{sf={mk:$("#gm").value,kd:$("#gk").value,st:$("#gs").value,src:$("#gr").value,per:$("#gp").value};viewSignals()};
   ["gm","gk","gs","gr","gp"].forEach(i=>$("#"+i).onchange=rf);
   el.querySelectorAll("tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
@@ -856,29 +857,30 @@ function kurzPrompt(r){
 }
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch{const a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();return ok}}
 async function viewKurz(){
-  $("#v").innerHTML=`<h2 style="margin-top:0">Kurzfrist</h2><p class="mut">DAX-Check um 9:20, US-Check um 15:50 (nach der Opening Range). Danach kommen Ausbruchs-Alarme nur für ✅/⚠️-Werte. Aufmerksamkeits-Filter, kein Signal: Backtests zeigen keine Kante. Mit „Prompt kopieren“ lässt sich ein Wert in Claude vertiefen.</p><div id="kz"><p class="mut">Lade…</p></div>`;
+  $("#v").innerHTML=`<h2 class="title">Kurzfrist</h2><p class="lead">DAX-Check um 9:20, US-Check um 15:50 (nach der Opening Range). Danach kommen Ausbruchs-Alarme nur für ✅/⚠️-Werte. Aufmerksamkeits-Filter, kein Signal: Backtests zeigen keine Kante. Mit „Prompt kopieren“ lässt sich ein Wert in Claude vertiefen.</p><div id="kz">${skel(1,48)}${skel(3,150)}</div>`;
   const {data,error}=await sb.from("kurz_picks").select("*").order("pick_date",{ascending:false}).order("score",{ascending:false}).limit(300);
   const el=$("#kz");
-  if(error){el.innerHTML=`<p class="dn">${esc(error.message)}</p>`;return}
+  if(error){el.innerHTML=`<p class="err">${esc(error.message)}</p>`;return}
   const rows=data||[];
-  if(!rows.length){el.innerHTML=`<p class="mut">Noch keine Liste. Der erste Check kommt am nächsten Werktag um 9:20 (DAX) bzw. 15:50 (US).</p>`;return}
+  if(!rows.length){el.innerHTML=`<div class="card">${empty("⏳","Noch keine Liste. Der erste Check kommt am nächsten Werktag um 9:20 (DAX) bzw. 15:50 (US).")}</div>`;return}
   const day=rows[0].pick_date, today=rows.filter(r=>r.pick_date===day), older=rows.filter(r=>r.pick_date!==day);
   const hurdle=p=>200/p+0.1;
   const dl=new Date(day).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"});
-  const em={lohnt:"✅",grenzwertig:"⚠️",nein:"❌",offen:"⏳"};
+  const vChip=v=>({lohnt:chip("✓ lohnt","up"),grenzwertig:chip("! grenzwertig","warn"),nein:chip("✕ nein","dn"),offen:chip("○ offen")})[v]||(v?chip(esc(v)):"");
   const card=(r,i)=>{const h=hurdle(kzPkg),atr=+r.atr_pct,cur=r.market==="DE"?"€":"$",hasOR=r.or_high!=null;
-    return `<div class="card" style="margin:8px 0"><div data-t="${esc(r.ticker)}" style="cursor:pointer"><b>${em[r.verdict]||"•"} ${esc(r.ticker.replace(".DE",""))}</b> <span class="mut">${esc(r.name||"")} · ${esc(r.market)}</span><br>
-    ${r.gap_pct==null?"":`Gap ${pc(+r.gap_pct)} · `}ATR ${f(atr,1)} % · ${r.price!=null?f(r.price)+" "+cur:"–"}<br>
-    <span class="mut">${esc(r.catalyst||"")}</span>
-    ${hasOR?`<br>OR ${f(+r.or_low)}–${f(+r.or_high)} ${cur}<br><span class="mut">Plan: Einstieg ca. ${f(+r.entry)} · Stop ${f(+r.stop)} · Ziel 1 ${f(+r.t1)} · Ziel 2 ${f(+r.t2)}</span>`:""}
-    ${r.status?`<br><span class="mut">Status: ${esc(r.status)}</span>`:""}
-    ${r.headline?`<br><span class="mut">📰 ${esc(r.headline)}</span>`:""}
-    <br><span class="mut">Hürde ${f(h)} % · ATR/Hürde ${f(atr/h,1)}×</span></div>
-    <button class="sec sm" data-k="${i}" style="margin-top:8px">Prompt kopieren</button> <span class="mut" id="kc${i}"></span></div>`};
-  el.innerHTML=`<p>Listen vom <b>${esc(dl)}</b> · Paket: ${[500,750,1000].map(p=>`<button class="${p===kzPkg?"":"sec"} sm" data-p="${p}">${p} €</button>`).join(" ")}</p>
-  <p class="mut" style="margin-top:0">Hürde = 2 € Gebühren + ca. 0,1 % Spread, bezogen aufs Paket. Das Ziel sollte mindestens 3× so hoch sein.</p>
+    return `<div class="card"><div data-t="${esc(r.ticker)}" style="cursor:pointer">
+    <div class="row" style="align-items:flex-start"><div style="min-width:0"><span class="tick" style="font-size:var(--fs-lg)">${esc(r.ticker.replace(".DE",""))}</span> <span class="mut">${esc(r.market)}</span><div class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name||"")}</div></div>${vChip(r.verdict)}</div>
+    <div style="margin-top:var(--s3)">${kv([["Kurs",r.price!=null?f(r.price)+" "+cur:"–"],["Gap",r.gap_pct==null?"–":pc(+r.gap_pct)],["ATR",f(atr,1)+" %"]])}</div>
+    ${r.catalyst?`<p style="margin:var(--s3) 0 0;color:var(--tx-2);font-size:var(--fs-sm)">${esc(r.catalyst)}</p>`:""}
+    ${hasOR?`<div class="pl" style="margin-top:var(--s3)"><div class="mut" style="margin-bottom:6px">OR ${f(+r.or_low)}–${f(+r.or_high)} ${cur} · Plan, Einstieg ca.</div>${kv([["Einstieg",f(+r.entry)],["Stop",f(+r.stop)],["Ziel 1",f(+r.t1)],["Ziel 2",f(+r.t2)]]).replace('class="kv"','class="kv" style="grid-template-columns:repeat(4,minmax(0,1fr))"')}</div>`:""}
+    ${r.status?`<div class="mut" style="margin-top:var(--s2)">Status: ${esc(r.status)}</div>`:""}
+    ${r.headline?`<div class="mut" style="margin-top:var(--s2)">📰 ${esc(r.headline)}</div>`:""}
+    <div class="mut" style="margin-top:var(--s2)">Hürde ${f(h)} % · ATR/Hürde ${f(atr/h,1)}×</div></div>
+    <div class="row" style="margin-top:var(--s3);justify-content:flex-start"><button class="sec sm" data-k="${i}">Prompt kopieren</button><span class="mut" id="kc${i}" role="status"></span></div></div>`};
+  el.innerHTML=`<p style="margin:0 0 var(--s2)">Listen vom <b>${esc(dl)}</b> · Paketgröße:</p><div class="seg" role="tablist">${[500,750,1000].map(p=>`<button class="${p===kzPkg?"on":""}" data-p="${p}" role="tab" aria-selected="${p===kzPkg}">${p} €</button>`).join("")}</div>
+  <p class="mut" style="margin:0 0 var(--s3)">Hürde = 2 € Gebühren + ca. 0,1 % Spread, bezogen aufs Paket. Das Ziel sollte mindestens 3× so hoch sein.</p>
   ${today.map(card).join("")}
-  ${older.length?`<details style="margin-top:14px"><summary class="mut">Frühere Listen (${older.length})</summary><div style="overflow-x:auto"><table><tr><th style="text-align:left">Tag</th><th style="text-align:left">Wert</th><th>Gap</th><th>ATR</th><th>Bewertung</th></tr>${older.map(r=>`<tr data-t="${esc(r.ticker)}" style="cursor:pointer"><td style="text-align:left">${esc(new Date(r.pick_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td style="text-align:left"><b>${esc(r.ticker.replace(".DE",""))}</b></td><td>${r.gap_pct==null?"–":pc(+r.gap_pct)}</td><td>${f(+r.atr_pct,1)} %</td><td>${em[r.verdict]||"–"}</td></tr>`).join("")}</table></div></details>`:""}`;
+  ${older.length?`<div style="height:var(--s3)"></div>`+acc(`Frühere Listen`,`${older.length} Werte`,tbl(`<table><tr><th>Wert</th><th style="text-align:left">Tag</th><th>Gap</th><th>ATR</th><th style="text-align:left">Bewertung</th></tr>${older.map(r=>`<tr data-t="${esc(r.ticker)}"><td><b>${esc(r.ticker.replace(".DE",""))}</b></td><td style="text-align:left">${esc(new Date(r.pick_date).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</td><td>${r.gap_pct==null?"–":pc(+r.gap_pct)}</td><td>${f(+r.atr_pct,1)} %</td><td style="text-align:left">${vChip(r.verdict)||"–"}</td></tr>`).join("")}</table>`)):""}`;
   el.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{kzPkg=+b.dataset.p;viewKurz()});
   el.querySelectorAll("button[data-k]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.k,ok=await copyText(kurzPrompt(today[i]));$("#kc"+i).textContent=ok?"Kopiert. In Claude einfügen.":"Kopieren nicht möglich"});
   el.querySelectorAll("div[data-t],tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t));
