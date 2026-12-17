@@ -209,6 +209,8 @@ async function buildPrompt(ctx,earn){
   const t=ctx.t,q=ctx.q||{},sc=ctx.sc,i=sc&&sc.ind,L=[];
   L.push(["Du bist ein nüchterner, erfahrener Analyst für Swing-Trades (Haltedauer Tage bis wenige Wochen). Analysiere die Aktie ausschließlich anhand der DATEN unten. Erfinde keine Zahlen, benenne Lücken. Schreibe knapp und konkret.",
 "",
+"WICHTIGE VORGABE: Unsere eigenen Backtests (124 Werte, 5 Jahre, rund 10.000 Ausbrüche über das 20- bzw. 5-Tage-Hoch, Einstieg am Folgetag, Stop 1,5 × ATR, Ziel 2 × ATR, nach 0,4 % Kosten) liegen im Schnitt bei etwa −0,2 % pro Trade. Trend-, Markt-, Relative-Stärke- und Volumenfilter haben das nicht verlässlich verbessert, und mehr erfüllte Punkte bedeuten keine bessere Trefferquote. Die Punkte unten sind deshalb eine Plausibilitätsprüfung und kein Wahrscheinlichkeitsmaß. Nenne keine Erfolgswahrscheinlichkeit, und rate bei „prüfenswert“ zu kleiner Größe und festem Zeitstopp.",
+"",
 "AUFBAU DER ANTWORT",
 "0) KURZFASSUNG (maximal 4 Zeilen, ganz oben): Urteil (Einstieg jetzt prüfenswert / Setup vorbereiten / kein Einstieg; „Setup vorbereiten“ nur mit konkretem Auslöser und Verfallsdatum, kein pauschales „abwarten“), Punktzahl aus Punkt 11, bevorzugtes Szenario mit Einstieg, Stop und Ziel, wichtigster Grund, wichtigster Risikopunkt.",
 "1) Marktumfeld und relative Stärke: Passt der Gesamtmarkt (SPY-Trend) zu einem Long-Einstieg? Läuft die Aktie stärker oder schwächer als der Markt? Ein Long gegen einen klar fallenden Markt oder bei relativer Schwäche ist ein Warnsignal.",
@@ -224,7 +226,7 @@ async function buildPrompt(ctx,earn){
 "11) Bewertung in zwei Teilen, jeweils als Tabelle (Punkt | ja/nein | kurze Begründung).",
 "Teil 1, Muss-Kriterien: Stop durch ein Kursniveau begründet und vor dem Einstieg festgelegt; keine Earnings in den nächsten 3 Handelstagen; CRV Ziel 1 mindestens 1,3 : 1 und Ziel 2 mindestens 2 : 1. Ist eines davon nein, sage, welche Änderung es lösen würde (z. B. Rücksetzer statt Ausbruch, anderer Stop, Termin abwarten), und mache daraus den Auslöser.",
 "Teil 2, Punkte (je 1 Punkt): Trend passt zum Szenario; Marktumfeld passt; Aktie nicht relativ schwach; Volumen bestätigt; News nicht gegen den Trade; Backtest-Basisrate spricht nicht klar dagegen.",
-"Urteil: alle Muss-Kriterien ja und mindestens 4 von 6 Punkten = Einstieg jetzt (bzw. bei Auslöser) prüfenswert; alle Muss-Kriterien ja und 2–3 Punkte = Setup vorbereiten; sonst kein Einstieg. Nenne die Punktzahl.",
+"Urteil: alle Muss-Kriterien ja und mindestens 3 von 6 Punkten = Einstieg jetzt (bzw. bei Auslöser) prüfenswert; alle Muss-Kriterien ja und 1–2 Punkte = Setup vorbereiten; sonst kein Einstieg. Nenne die Punktzahl.",
 "12) Letzte Zeile der Antwort, genau in diesem Format: AUSLÖSER: Long über <Preis> bei Schlusskurs, Volumen mindestens <x>-fach Ø20; Stop <Preis>; Ziel 1 <Preis>; gültig bis <Datum>. Gibt es keinen sinnvollen Auslöser: AUSLÖSER: keiner.",
 "",
 "HINWEISE: Die Backtest-Quote ist eine Basisrate aus wenigen Fällen und keine Wahrscheinlichkeit für den einzelnen Trade; sage das, wenn du sie verwendest. Das ist ein Analyse- und Szenariowerkzeug, keine Anlageberatung."].join("\n"));
@@ -420,8 +422,9 @@ async function viewStock(t){
   try{const n=await fh("company-news",{symbol:t,from:day(now-7*86400),to:today});ctx.news=(n||[]).slice(0,8);
     html+=`<h2>News (7 Tage)</h2><div class="card">${(n||[]).slice(0,8).map(x=>`<div style="margin-bottom:10px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.headline)}</a><div class="mut">${esc(x.source)} · ${new Date(x.datetime*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</div></div>`).join("")||"<span class='mut'>Keine News.</span>"}</div>`}catch(e){}
   html+=`<p class="disc">Regelbasierte Szenarien auf Basis von Tagesdaten. Keine Anlageberatung, keine Kauf- oder Verkaufsempfehlung.</p>`;
-  $("#body").innerHTML=`<div class="row" style="margin-bottom:6px;gap:8px"><button id="cp">Analyse-Prompt kopieren</button><button id="op" class="sec">In Claude öffnen</button></div><p id="cpm" class="mut" style="margin:0 0 10px">Kopiert alle Daten dieser Aktie als fertigen Auftrag für einen Claude-Chat.</p>`+html+`<h2>Notizen</h2><div id="nz"></div>`;
+  $("#body").innerHTML=`<div class="row" style="margin-bottom:6px;gap:8px"><button id="cp">Analyse-Prompt kopieren</button><button id="op" class="sec">In Claude öffnen</button></div><p id="cpm" class="mut" style="margin:0 0 10px">Kopiert alle Daten dieser Aktie als fertigen Auftrag für einen Claude-Chat.</p>`+html+`<h2>Auslöser-Alarm</h2><div id="al"></div><h2>Notizen</h2><div id="nz"></div>`;
   renderNotes($("#nz"),t);
+  renderAlerts($("#al"),t,ctx.sc?ctx.sc.plan:[],ctx.sc?ctx.sc.ind.last:null);
   try{const {data:tr}=await sb.from("trades").select("*").eq("ticker",t).order("entry_date",{ascending:false}).limit(20);ctx.trades=tr||[]}catch(e){}
   buildPrompt(ctx,earn).then(x=>{ctx.prompt=x});
   const copy=()=>{if(!ctx.prompt){$("#cpm").textContent="Noch nicht bereit, bitte kurz warten.";return false}
@@ -429,6 +432,46 @@ async function viewStock(t){
   $("#cp").onclick=copy;
   $("#op").onclick=()=>{if(copy())window.open("https://claude.ai/new","_blank")};
 }
+
+/* ---------- Auslöser-Alarme (Prüfung per Cron, Meldung per Telegram) ---------- */
+function parseTrigger(s){
+  const num=x=>{x=String(x).trim();return parseFloat(x.includes(",")?x.replace(/\./g,"").replace(",","."):x)};
+  const g=re=>{const m=s.match(re);return m?num(m[1]):null};
+  let vu=null;const iso=s.match(/(\d{4})-(\d{2})-(\d{2})/),de=s.match(/gültig bis\s*(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{2,4}))?/i);
+  if(iso)vu=iso[0];
+  else if(de){let y=de[3]?+de[3]:new Date().getFullYear();if(y<100)y+=2000;const d=new Date(Date.UTC(y,+de[2]-1,+de[1]));if(!de[3]&&d<new Date(Date.now()-864e5))d.setUTCFullYear(y+1);vu=d.toISOString().slice(0,10)}
+  return{level:g(/über\s*([\d.,]+)/i),stop:g(/Stop\s*([\d.,]+)/i),t1:g(/Ziel\s*1\s*([\d.,]+)/i),vm:g(/Volumen\s*mindestens\s*([\d.,]+)/i),vu,none:/AUSLÖSER:\s*keiner/i.test(s)}}
+const alStatus=a=>a.confirmed_at?"✅ bestätigt":a.hit_at?"🔔 Level erreicht, Bestätigung nach Handelsschluss":a.warned_at?"👀 Vorwarnung gesendet":"⏳ aktiv";
+const alDate=d=>d.slice(8,10)+"."+d.slice(5,7)+".";
+async function renderAlerts(el,t,plan,last){
+  if(!el)return;
+  const {data,error}=await sb.from("trigger_alerts").select("*").eq("ticker",t).is("expired_at",null).order("created_at",{ascending:false}).limit(20);
+  if(error){el.innerHTML=`<div class="card mut">Alarme nicht verfügbar: ${esc(error.message)}</div>`;return}
+  const add=async(o,src)=>{
+    if(!(o.level>0)){alert("Kein gültiger Auslöser-Preis erkannt.");return false}
+    if(o.stop!=null&&o.stop>=o.level){alert("Der Stop liegt nicht unter dem Auslöser. Bitte prüfen.");return false}
+    if(last&&Math.abs(o.level/last-1)>0.25&&!confirm("Der Auslöser liegt mehr als 25 % vom aktuellen Kurs entfernt. Trotzdem speichern?"))return false;
+    const vu=o.vu||new Date(Date.now()+14*864e5).toISOString().slice(0,10);
+    const {error:e}=await sb.from("trigger_alerts").insert({ticker:t,level:o.level,stop:o.stop??null,t1:o.t1??null,vol_mult:o.vm??null,valid_until:vu,source:src});
+    if(e){alert(e.message);return false}
+    renderAlerts(el,t,plan,last);return true};
+  const brk=(plan||[]).map((x,k)=>({x,k})).filter(o=>/^A/.test(o.x.n));
+  el.innerHTML=`<div class="card">${(data||[]).length?`<table><tr><th style="text-align:left">Auslöser</th><th>Stop</th><th>Ziel 1</th><th>Volumen</th><th>Bis</th><th style="text-align:left">Status</th><th></th></tr>${data.map(a=>`<tr><td style="text-align:left">${f(a.level)}</td><td>${a.stop==null?"–":f(a.stop)}</td><td>${a.t1==null?"–":f(a.t1)}</td><td>${a.vol_mult==null?"–":f(a.vol_mult,1)+"×"}</td><td>${alDate(a.valid_until)}</td><td style="text-align:left">${alStatus(a)}</td><td><button class="sec sm" data-d="${a.id}">✕</button></td></tr>`).join("")}</table>`:`<div class="mut">Kein Alarm für diese Aktie.</div>`}
+    ${brk.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">${brk.map(o=>`<button class="sec sm" data-p="${o.k}">🔔 ${esc(o.x.n)} über ${f(o.x.e)}</button>`).join(" ")}</div>`:""}
+    <textarea id="alx" rows="2" placeholder="AUSLÖSER-Zeile aus der Claude-Antwort einfügen" style="width:100%;margin-top:10px"></textarea>
+    <div class="row" style="margin-top:6px"><button class="sm" id="alb">Alarm aus Zeile</button></div>
+    <p id="alm" class="mut" style="margin:6px 0 0">Telegram-Meldung bei Vorwarnung (bis 1,5 % unter dem Level), wenn das Level erreicht ist, und nach Handelsschluss bei Bestätigung per Schlusskurs und Volumen. Prüfung alle 15 Minuten, Yahoo-Daten können verzögert sein. Aufmerksamkeits-Hilfe, kein Signal.</p></div>`;
+  el.querySelectorAll("button[data-d]").forEach(b=>b.onclick=async()=>{await sb.from("trigger_alerts").delete().eq("id",b.dataset.d);renderAlerts(el,t,plan,last)});
+  el.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{const x=plan[+b.dataset.p];add({level:x.e,stop:x.st,t1:x.t1,vm:1.2},"regel")});
+  $("#alb").onclick=async()=>{const raw=$("#alx").value,line=raw.split("\n").filter(l=>/AUSLÖSER/i.test(l)).pop()||raw,o=parseTrigger(line);
+    if(o.none){$("#alm").textContent="Die Antwort nennt keinen sinnvollen Auslöser (AUSLÖSER: keiner). Es wurde nichts gespeichert.";return}
+    await add(o,"claude")}}
+async function alertsOverview(el){
+  if(!el)return;
+  const {data,error}=await sb.from("trigger_alerts").select("*").is("expired_at",null).order("valid_until",{ascending:true}).limit(100);
+  if(error||!data||!data.length){el.innerHTML="";return}
+  el.innerHTML=`<h2>Auslöser-Alarme (${data.length})</h2><div class="card" style="overflow-x:auto"><table><tr><th style="text-align:left">Aktie</th><th>Auslöser</th><th>Stop</th><th>Bis</th><th style="text-align:left">Status</th></tr>${data.map(a=>`<tr data-t="${esc(a.ticker)}" style="cursor:pointer"><td style="text-align:left"><b>${esc(a.ticker.replace(".DE",""))}</b></td><td>${f(a.level)}</td><td>${a.stop==null?"–":f(a.stop)}</td><td>${alDate(a.valid_until)}</td><td style="text-align:left">${alStatus(a)}</td></tr>`).join("")}</table></div>`;
+  el.querySelectorAll("tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t))}
 
 /* ---------- Earnings-Kalender (Monatsansicht) ---------- */
 let calOff=0;
@@ -535,7 +578,8 @@ function tradeForm(t,me){
 let sf={mk:"",kd:"",st:"",src:"",per:""};
 const stLabel={offen:"offen",stop:"Stop",ziel1:"Ziel 1",ziel2:"Ziel 2",abgelaufen:"abgelaufen"};
 async function viewSignals(){
-  $("#v").innerHTML=`<h2 style="margin-top:0">Signale</h2><p class="mut">Alle per Schlusskurs bestätigten Signale, unabhängig von Käufen. Stop 1,5 × ATR, Ziel 1 = 2 × ATR, Ziel 2 = 3 × ATR, max. 20 Handelstage, ab Schlusskurs des Signaltags. „Rückgerechnet" = nachträglich über die letzten Monate berechnet, „Live" = seit Start des Protokolls.</p><div id="sg"></div>`;
+  $("#v").innerHTML=`<h2 style="margin-top:0">Signale</h2><p class="mut">Alle per Schlusskurs bestätigten Signale, unabhängig von Käufen. Stop 1,5 × ATR, Ziel 1 = 2 × ATR, Ziel 2 = 3 × ATR, max. 20 Handelstage, ab Schlusskurs des Signaltags. „Rückgerechnet" = nachträglich über die letzten Monate berechnet, „Live" = seit Start des Protokolls.</p><div id="ao"></div><div id="sg"></div>`;
+  alertsOverview($("#ao"));
   const {data,error}=await sb.from("signals").select("*").order("signal_date",{ascending:false}).limit(1000);
   const el=$("#sg");if(error){el.innerHTML=`<span class="dn">${esc(error.message)}</span>`;return}
   const now=Date.now(),per={"30":30,"90":90};
