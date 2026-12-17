@@ -130,7 +130,7 @@ td .mut{font-size:var(--fs-xs)}
 details.acc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:var(--s2)}
 details.acc>summary{list-style:none;cursor:pointer;min-height:52px;padding:var(--s3) var(--s4);display:flex;align-items:center;gap:var(--s2);font-weight:600}
 details.acc>summary::-webkit-details-marker{display:none}
-details.acc>summary .mut{font-weight:400;margin-left:auto;text-align:right}
+details.acc>summary .mut{font-weight:400;text-align:right}
 details.acc>summary::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);margin:-4px 2px 0 var(--s2);transition:transform .2s}
 details.acc[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
 details.acc>.acc-b{padding:0 var(--s4) var(--s4);overflow-x:auto}
@@ -206,7 +206,7 @@ const empty=(ic,txt,extra="")=>`<div class="empty"><span class="ic" aria-hidden=
 const chip=(txt,cls="")=>`<span class="chip ${cls}">${txt}</span>`;
 const kv=items=>`<div class="kv">${items.map(([l,v])=>`<div><span class="l">${l}</span><span class="v">${v}</span></div>`).join("")}</div>`;
 const tbl=h=>`<div class="tbl">${h}</div>`;
-const acc=(title,meta,body,open=false)=>`<details class="acc"${open?" open":""}><summary>${title}${meta?`<span class="mut">${meta}</span>`:""}</summary><div class="acc-b">${body}</div></details>`;
+const acc=(title,meta,body,open=false)=>`<details class="acc"${open?" open":""}><summary><span style="flex:1">${title}</span>${meta?`<span class="mut">${meta}</span>`:""}</summary><div class="acc-b">${body}</div></details>`;
 const ICON={
   watch:'<path d="M4 6h16M4 12h16M4 18h10"/>',
   signals:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
@@ -498,45 +498,59 @@ async function viewStock(t){
   if(!watch.length)await loadWatch();
   const w0=watch.find(x=>x.ticker===t);
   try{history.replaceState(null,"","#/stock/"+t)}catch(e){}
-  $("#v").innerHTML=`<div class="row"><button class="sec sm" id="back">← Zurück</button>${w0?`<button class="sec sm" id="rm">Entfernen</button>`:`<button class="sm" id="addw">+ Watchlist</button><button class="sm" id="addf">★ Als Favorit</button>`}</div><h2 style="margin-top:12px">${esc(t)} ${w0?`<button class="star" id="fv">${w0.favorite?"★":"☆"}</button>`:""} <span class="mut" style="font-weight:400">${esc(w0?.name||searchName[t]||"")}</span></h2><div id="q" class="mut">Lade…</div><div id="chart"></div><div id="body"></div>`;
+  $("#v").innerHTML=`<div class="row" style="margin-bottom:var(--s3)"><button class="ghost sm" id="back" style="padding-left:4px">‹ Zurück</button><div class="btns" style="flex:none">${w0?`<button class="ghost sm danger" id="rm">Entfernen</button>`:`<button class="sec sm" id="addw">＋ Watchlist</button><button class="sec sm" id="addf">★ Favorit</button>`}</div></div>
+  <div class="card hero"><div class="row" style="align-items:flex-start"><div style="min-width:0"><h1 style="display:flex;align-items:center;gap:2px">${esc(t)}</h1><div class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(w0?.name||searchName[t]||"")}</div></div>${w0?`<button class="star${w0.favorite?"":" off"}" id="fv" aria-label="Favorit umschalten" aria-pressed="${!!w0.favorite}" style="margin:-8px -10px 0 0">${w0.favorite?"★":"☆"}</button>`:""}</div>
+  <div id="q" style="margin-top:var(--s3)">${skelLn(140)}<div style="margin-top:8px">${skelLn(200)}</div></div><div id="vd" class="chips" style="margin-top:var(--s3)"></div></div>
+  <div id="chart"></div><div id="body">${skel(1,96)}${skel(1,220)}${skel(3,52)}</div>`;
   $("#back").onclick=()=>go("watch");
   const addIt=async fav=>{const {error}=await sb.from("watchlist").upsert({ticker:t,name:searchName[t]||null,favorite:fav},{onConflict:"ticker"});if(error){alert(error.message);return}await loadWatch();viewStock(t)};
   if($("#addw"))$("#addw").onclick=()=>addIt(false);
   if($("#addf"))$("#addf").onclick=()=>addIt(true);
-  if($("#fv"))$("#fv").onclick=async()=>{await toggleFav(w0);$("#fv").textContent=w0.favorite?"★":"☆"};
+  if($("#fv"))$("#fv").onclick=async()=>{await toggleFav(w0);$("#fv").textContent=w0.favorite?"★":"☆";$("#fv").classList.toggle("off",!w0.favorite);$("#fv").setAttribute("aria-pressed",!!w0.favorite)};
   if($("#rm"))$("#rm").onclick=async()=>{if(confirm(t+" aus der gemeinsamen Watchlist entfernen?")){await sb.from("watchlist").delete().eq("ticker",t);go("watch")}};
   const now=Math.floor(Date.now()/1000),yr=now-400*86400;
   const day=ts=>new Date(ts*1000).toISOString().slice(0,10);
   let q,candles,candleErr=null;const ctx={t};
   if(stockTrig){ctx.trigger=({A:"Alarm: Ausbruch über das 20-Tage-Hoch (Szenario A) mit erhöhtem Volumen.",A2:"Alarm: kurzfristiger Ausbruch über das 5-Tage-Hoch (Szenario A2) mit erhöhtem Volumen.",B:"Alarm: Rücksetzer/Unterstützung (Szenario B)."})[stockTrig]||null;stockTrig=null}
-  try{q=await fh("quote",{symbol:t});ctx.q=q;$("#q").innerHTML=`${f(q.c)} ${pc(q.dp)} <span class="mut"> · Vortag ${f(q.pc)} · Tag ${f(q.l)}–${f(q.h)}</span>`}catch(e){$("#q").innerHTML=`<span class="dn">${esc(e.message)}</span>`}
+  try{q=await fh("quote",{symbol:t});ctx.q=q;$("#q").innerHTML=`<div><span class="px">${f(q.c)}</span><span class="chg">${pc(q.dp)}</span></div><div class="mut" style="margin-top:4px">Vortag ${f(q.pc)} · Tag ${f(q.l)}–${f(q.h)}</div>`}catch(e){$("#q").innerHTML=`<span class="err">${esc(e.message)}</span>`}
   try{candles=await fh("candles",{symbol:t});if(candles.s!=="ok")throw new Error(candles.error||"Keine Tageskerzen geliefert")}
   catch(e){candleErr=e.message;candles=null}
   let d=null,earn=null;
   if(candles){
     d={t:candles.t,o:candles.o,h:candles.h,l:candles.l,c:candles.c,v:candles.v};
-    const ch=LightweightCharts.createChart($("#chart"),{layout:{background:{color:"#0f1115"},textColor:"#8b93a1"},grid:{vertLines:{color:"#1b1f29"},horzLines:{color:"#1b1f29"}},timeScale:{borderColor:"#262b36"},rightPriceScale:{borderColor:"#262b36"}});
+    const ch=LightweightCharts.createChart($("#chart"),{layout:{background:{color:"#0f1115"},textColor:"#8b93a1"},grid:{vertLines:{color:"#1b1f29"},horzLines:{color:"#1b1f29"}},timeScale:{borderColor:"#262b36"},rightPriceScale:{borderColor:"#262b36"},handleScroll:{vertTouchDrag:false}});
     const cs=ch.addCandlestickSeries({upColor:"#2ecc71",downColor:"#ff5c5c",borderVisible:false,wickUpColor:"#2ecc71",wickDownColor:"#ff5c5c"});
     cs.setData(d.t.map((x,i)=>({time:day(x),open:d.o[i],high:d.h[i],low:d.l[i],close:d.c[i]})));
     for(const [n,col] of [[20,"#5b9dff"],[50,"#f5a623"]]){const s=ch.addLineSeries({color:col,lineWidth:1,priceLineVisible:false,lastValueVisible:false});
       const m=sma(d.c,n);s.setData(d.t.map((x,i)=>m[i]==null?null:{time:day(x),value:m[i]}).filter(Boolean))}
     ch.timeScale().fitContent();
-  }
+    new ResizeObserver(()=>{const el=$("#chart");if(el)ch.applyOptions({width:el.clientWidth})}).observe($("#chart"));
+  }else $("#chart").style.display="none";
   // Earnings-Termine + Historie
   let cal=[],eh=[];
   try{const c=await fh("calendar/earnings",{symbol:t,from:day(now-800*86400),to:day(now+120*86400)});cal=(c.earningsCalendar||[]).sort((a,b)=>a.date<b.date?-1:1)}catch(e){}
   try{eh=await fh("stock/earnings",{symbol:t,limit:12})}catch(e){}
   const today=day(now),nxt=cal.find(x=>x.date>=today);
   if(nxt)earn={days:Math.round((new Date(nxt.date)-new Date(today))/86400000),date:nxt.date,hour:nxt.hour};
-  let html="";
-  if(candleErr)html+=`<div class="card"><b>Tageskerzen nicht verfügbar</b><p class="mut">${esc(candleErr)}<br>Prüfe den Tab „Status".</p></div>`;
-  if(earn)html+=`<div class="card">Nächste Earnings: <b>${esc(earn.date)}</b> (${earn.days} Tage${earn.hour==="bmo"?", vor Börsenöffnung":earn.hour==="amc"?", nach Börsenschluss":""})</div>`;
+  // Abschnitte getrennt sammeln, unten in fester Reihenfolge ausgeben
+  const P={err:"",earn:"",ind:"",scen:"",bt:"",er:"",days:"",mkt:"",iw:"",eu:"",news:""},M={};
+  if(candleErr)P.err=`<div class="card"><b>Tageskerzen nicht verfügbar</b><p class="mut" style="margin:4px 0 0">${esc(candleErr)}<br>Prüfe den Bereich „Status“ unter „Mehr“.</p></div>`;
+  if(earn)P.earn=`<p style="margin:0 0 var(--s3)">Nächste Earnings: <b>${esc(earn.date)}</b> (${earn.days} Tage${earn.hour==="bmo"?", vor Börsenöffnung":earn.hour==="amc"?", nach Börsenschluss":""})</p>`;
+  const vd=[];
+  if(earn)vd.push(chip(`📅 Earnings in ${earn.days} T.`,earn.days>=0&&earn.days<=3?"warn":""));
   if(d){
     const sc=scenarios(d,earn),i=sc.ind;ctx.sc=sc;const bt=backtest(d);ctx.bt=bt;
-    html+=`<div class="card"><span class="tag">RSI ${f(i.r,0)}</span><span class="tag">ATR ${f(i.a)} (${f(i.atrPct,1)} %)</span><span class="tag">SMA20 ${f(i.s20)}</span><span class="tag">SMA50 ${f(i.s50)}</span>
-      <div class="mut" style="margin-top:6px">Widerstände: ${i.lv.res.slice(0,3).map(x=>f(x)).join(" · ")||"–"}<br>Unterstützungen: ${i.lv.sup.slice(0,3).map(x=>f(x)).join(" · ")||"–"}</div></div>
-      <h2>Szenarien</h2><div class="card"><table><tr><th style="text-align:left">Szenario</th><th>Einstieg</th><th>Stop</th><th>Ziel 1</th><th>Ziel 2</th><th>CRV</th></tr>${sc.plan.map(x=>`<tr><td style="text-align:left">${esc(x.n)}${x.ok===true?" ✓":""}</td><td>${f(x.e)}<div class="mut" style="font-size:11px">${x.e>=i.last?"+":""}${f((x.e/i.last-1)*100,1)} %</div></td><td>${f(x.st)}</td><td>${f(x.t1)}</td><td>${x.t2==null?"–":f(x.t2)}</td><td>${f(x.crv,1)}</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 10px">✓ = Trend passt (Kurs &gt; SMA20 &gt; SMA50). Unter dem Einstieg steht der Abstand zum aktuellen Kurs. Einstieg gilt erst nach Schlusskurs-Bestätigung, nicht blind.</p>${sc.out.map(s=>`<div class="sc ${s.t}"><b>${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
-    if(bt)html+=`<h2>Time Machine (Szenario A und A2)</h2><div class="card"><table><tr><th style="text-align:left">Ausbrüche</th><th>Fälle</th><th>Ziel 1</th><th>Stop</th><th>Zeit&shy;ablauf</th><th>Ø R</th></tr>${[["A alle",bt.a.all],["A mit Trend",bt.a.trend],["A2 alle",bt.a2.all],["A2 mit Trend",bt.a2.trend]].map(([n,x])=>x.k?`<tr><td style="text-align:left">${n}</td><td>${x.k}</td><td>${f(x.w,0)} %</td><td>${f(x.s,0)} %</td><td>${f(x.t,0)} %</td><td>${f(x.r,2)}</td></tr>`:`<tr><td style="text-align:left">${n}</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</table><p class="mut" style="margin:6px 0 0">So hätten A (20-Tage-Hoch) und A2 (5-Tage-Hoch, nur wenn dieses deutlich unter dem 20-Tage-Hoch lag) in den letzten ${bt.days} Handelstagen dieser Aktie funktioniert (Schlusskurs über dem jeweiligen Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage; R = Gewinn im Verhältnis zum Risiko). Das ist eine Basisrate aus wenigen Fällen, keine Wahrscheinlichkeit für den nächsten Trade. Ohne Gebühren und Slippage.</p></div>`;
+    // Lage-Chips oben (nur Darstellung der Regel-Ergebnisse, keine Wahrscheinlichkeit)
+    const trendUp=sc.plan[0]&&sc.plan[0].ok===true;
+    vd.unshift(trendUp?chip("▲ Trend aufwärts","up"):chip("◆ Trend nicht eindeutig"));
+    sc.out.filter(s=>s.t==="no").forEach(s=>vd.push(chip("✕ "+esc(s.h),"dn")));
+    vd.push(chip(`RSI ${f(i.r,0)}`,i.r>75||i.r<25?"warn":""));
+    P.ind=`<div class="card"><div class="chips"><span class="tag">RSI ${f(i.r,0)}</span><span class="tag">ATR ${f(i.a)} (${f(i.atrPct,1)} %)</span><span class="tag">SMA20 ${f(i.s20)}</span><span class="tag">SMA50 ${f(i.s50)}</span></div>
+      <div style="margin-top:var(--s3)">${kv([["Widerstände",i.lv.res.slice(0,3).map(x=>f(x)).join(" · ")||"–"],["Unterstützungen",i.lv.sup.slice(0,3).map(x=>f(x)).join(" · ")||"–"]]).replace('class="kv"','class="kv" style="grid-template-columns:1fr"')}</div></div>`;
+    P.scen=`<div class="card"><div class="plan">${sc.plan.map(x=>`<div class="pl"><div class="hd"><span>${esc(x.n)}</span>${x.ok===true?chip("✓ Trend passt","up"):x.ok===false?chip("Trend passt nicht"):""}</div>${kv([["Einstieg",f(x.e)],["Stop",f(x.st)],["CRV",f(x.crv,1)],["Ziel 1",f(x.t1)],["Ziel 2",x.t2==null?"–":f(x.t2)],["Abstand",`<span style="font-weight:500;color:var(--tx-2)">${x.e>=i.last?"+":""}${f((x.e/i.last-1)*100,1)} %</span>`]])}</div>`).join("")}</div>
+      <p class="mut" style="margin:var(--s3) 0 0">✓ = Trend passt (Kurs &gt; SMA20 &gt; SMA50). „Abstand“ = Einstieg relativ zum aktuellen Kurs. Einstieg gilt erst nach Schlusskurs-Bestätigung, nicht blind.</p>
+      ${sc.out.map(s=>`<div class="sc ${s.t}"><b>${s.t==="no"?"✕ ":s.t==="go"?"✓ ":""}${esc(s.h)}</b><div>${esc(s.b)}</div></div>`).join("")}</div>`;
+    if(bt){P.bt=tbl(`<table><tr><th>Ausbrüche</th><th>Fälle</th><th>Ziel 1</th><th>Stop</th><th>Zeitablauf</th><th>Ø R</th></tr>${[["A alle",bt.a.all],["A mit Trend",bt.a.trend],["A2 alle",bt.a2.all],["A2 mit Trend",bt.a2.trend]].map(([n,x])=>x.k?`<tr><td>${n}</td><td>${x.k}</td><td>${f(x.w,0)} %</td><td>${f(x.s,0)} %</td><td>${f(x.t,0)} %</td><td>${f(x.r,2)}</td></tr>`:`<tr><td>${n}</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</table>`)+`<p class="mut" style="margin:var(--s3) 0 0">So hätten A (20-Tage-Hoch) und A2 (5-Tage-Hoch, nur wenn dieses deutlich unter dem 20-Tage-Hoch lag) in den letzten ${bt.days} Handelstagen dieser Aktie funktioniert (Schlusskurs über dem jeweiligen Hoch, Stop 1,5 × ATR, Ziel 2 × ATR, max. 20 Tage; R = Gewinn im Verhältnis zum Risiko). Das ist eine Basisrate aus wenigen Fällen, keine Wahrscheinlichkeit für den nächsten Trade. Ohne Gebühren und Slippage.</p>`;M.bt=`${bt.days} Tage`}
     // Earnings-Reaktionen
     const rows=[];
     for(const e of cal.filter(x=>x.date<today).slice(-12).reverse()){
@@ -548,51 +562,61 @@ async function viewStock(t){
       const sur=e.epsActual!=null&&e.epsEstimate?((e.epsActual-e.epsEstimate)/Math.abs(e.epsEstimate))*100:null;
       rows.push({date:e.date,hour:e.hour,sur,gap,mv:(a1/a0-1)*100})}
     ctx.rows=rows;if(rows.length){const avg=rows.reduce((s,r)=>s+Math.abs(r.mv),0)/rows.length,ups=rows.filter(r=>r.mv>0).length;
-      html+=`<h2>Kursreaktion bei Earnings</h2><div class="card"><div class="mut" style="margin-bottom:6px">Ø Bewegung ${f(avg)} % (absolut) · ${ups} von ${rows.length} positiv · kleine Stichprobe, keine Prognose</div>
-      <table><tr><th>Datum</th><th>EPS-Überr.</th><th>Gap</th><th>Reaktion</th></tr>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${r.sur==null?"–":pc(r.sur)}</td><td>${r.gap==null?"–":pc(r.gap)}</td><td>${pc(r.mv)}</td></tr>`).join("")}</table></div>`}
-    else html+=`<h2>Kursreaktion bei Earnings</h2><div class="card mut">Keine Earnings-Termine für die Auswertung verfügbar.</div>`;
+      P.er=`<p class="mut" style="margin:0 0 var(--s2)">Ø Bewegung ${f(avg)} % (absolut) · ${ups} von ${rows.length} positiv · kleine Stichprobe, keine Prognose</p>`+
+      tbl(`<table><tr><th>Datum</th><th>EPS-Überr.</th><th>Gap</th><th>Reaktion</th></tr>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${r.sur==null?"–":pc(r.sur)}</td><td>${r.gap==null?"–":pc(r.gap)}</td><td>${pc(r.mv)}</td></tr>`).join("")}</table>`);M.er=`Ø ${f(avg,1)} %`}
+    else P.er=`<p class="mut" style="margin:0">Keine Earnings-Termine für die Auswertung verfügbar.</p>`;
     // Tagesverlauf der letzten Tage
-    html+=`<h2>Auffälligkeiten (letzte 5 Handelstage)</h2><div class="card"><table><tr><th>Tag</th><th>Gap</th><th>Tag</th><th>Spanne</th><th>Vol. vs Ø20</th></tr>`;
+    let dh=`<table><tr><th>Tag</th><th>Gap</th><th>Tag</th><th>Spanne</th><th>Vol. vs Ø20</th></tr>`;
     const vAvg=d.v.slice(-25,-5).reduce((s,x)=>s+x,0)/20;
     for(let k=d.c.length-1;k>=Math.max(1,d.c.length-5);k--){
       const gap=(d.o[k]/d.c[k-1]-1)*100,dy=(d.c[k]/d.o[k]-1)*100,rg=(d.h[k]-d.l[k])/d.c[k-1]*100,vr=d.v[k]/vAvg;(ctx.days=ctx.days||[]).push(`${day(d.t[k]).slice(5)} | ${f(gap)} % | ${f(dy)} % | ${f(rg,1)} % | ${f(vr,1)}x`);
-      html+=`<tr><td>${day(d.t[k]).slice(5)}</td><td>${pc(gap)}</td><td>${pc(dy)}</td><td>${f(rg,1)} %</td><td>${f(vr,1)}×</td></tr>`}
-    html+=`</table></div>`;
+      dh+=`<tr><td>${day(d.t[k]).slice(5)}</td><td>${pc(gap)}</td><td>${pc(dy)}</td><td>${f(rg,1)} %</td><td>${f(vr,1)}×</td></tr>`}
+    P.days=tbl(dh+`</table>`);
   }
+  $("#vd").innerHTML=vd.join("");
   // Marktumfeld + relative Stärke (SPY)
   try{const m=await marketCtx(d);ctx.mkt=m;
-    html+=`<h2>Marktumfeld</h2><div class="card"><span class="tag">SPY-Trend: ${esc(m.trend)}</span><span class="tag">SPY 20 T. ${pc(m.r20)}</span><span class="tag">SPY 60 T. ${pc(m.r60)}</span>${m.rs20==null?"":`<div style="margin-top:8px">Relative Stärke ${esc(t)} vs. SPY: 20 Tage <b>${pc(m.rs20)}</b> · 60 Tage <b>${pc(m.rs60)}</b></div>`}<p class="mut" style="margin:6px 0 0">SPY ${f(m.last)} · SMA50 ${f(m.s50)} · SMA200 ${f(m.s200)}. Positive Werte = Aktie läuft besser als der Gesamtmarkt.</p></div>`
-  }catch(e){html+=`<h2>Marktumfeld</h2><div class="card mut">Nicht verfügbar: ${esc(e.message)}</div>`}
+    P.mkt=`<div class="card"><div class="chips">${chip("SPY-Trend: "+esc(m.trend),m.trend==="aufwärts"?"up":m.trend==="abwärts"?"dn":"")}<span class="tag">SPY 20 T. ${pc(m.r20)}</span><span class="tag">SPY 60 T. ${pc(m.r60)}</span></div>${m.rs20==null?"":`<div style="margin-top:var(--s3)">${kv([[`Rel. Stärke 20 T.`,pc(m.rs20)],[`Rel. Stärke 60 T.`,pc(m.rs60)]]).replace('class="kv"','class="kv" style="grid-template-columns:1fr 1fr"')}</div>`}<p class="mut" style="margin:var(--s3) 0 0">Relative Stärke ${esc(t)} vs. SPY. SPY ${f(m.last)} · SMA50 ${f(m.s50)} · SMA200 ${f(m.s200)}. Positive Werte = Aktie läuft besser als der Gesamtmarkt.</p></div>`
+  }catch(e){P.mkt=`<div class="card mut">Nicht verfügbar: ${esc(e.message)}</div>`}
   // Zeitfenster (Intraday, Yahoo über den Proxy)
   try{
     if(/\.DE$/.test(t))throw new Error("US-Zeitfenster gelten nur für US-Aktien, siehe 'Deutscher Handel'");
     const x=await fh("intraday",{symbol:t});if(x.s!=="ok")throw new Error(x.error||"keine Daten");
     const iw=intradayWindows(x);ctx.iw=iw;
     const last5=iw.rows.slice(-5).reverse();
-    html+=`<h2>Zeitfenster (Handelstag)</h2><div class="card"><table><tr><th style="text-align:left">Tag</th>${WIN.map(w=>`<th>${w[0]}</th>`).join("")}</tr>`+
-      last5.map(r=>`<tr><td style="text-align:left">${r.d.slice(5)}</td>${r.w.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`).join("")+
-      `<tr><td style="text-align:left"><b>Ø ${iw.n} T.</b></td>${iw.avg.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`+
-      `<tr><td style="text-align:left"><b>Im Plus</b></td>${iw.up.map(z=>`<td>${z==null?"–":f(z,0)+" %"}</td>`).join("")}</tr></table>
-      <p class="mut" style="margin:6px 0 0">Kursänderung je Zeitfenster (Zeit New York, in Klammern MEZ im Winter): Vorbörse 04:00–09:30 (10:00–15:30), Eröffnung 09:30–10:30 (15:30–16:30), Mittag 10:30–14:00 (16:30–20:00), Schluss 14:00–16:00 (20:00–22:00), Nachbörse 16:00–20:00 (22:00–02:00). Basis: 5-Minuten-Kerzen der letzten ca. 4 Wochen (Yahoo, inoffiziell). Der heutige Tag kann unvollständig sein.</p></div>`
-  }catch(e){html+=`<h2>Zeitfenster (Handelstag)</h2><div class="card mut">Intraday-Daten gerade nicht verfügbar (${esc(e.message)}). Die übrige Analyse funktioniert weiter.</div>`}
+    P.iw=tbl(`<table><tr><th>Tag</th>${WIN.map(w=>`<th>${w[0]}</th>`).join("")}</tr>`+
+      last5.map(r=>`<tr><td>${r.d.slice(5)}</td>${r.w.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`).join("")+
+      `<tr><td><b>Ø ${iw.n} T.</b></td>${iw.avg.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`+
+      `<tr><td><b>Im Plus</b></td>${iw.up.map(z=>`<td>${z==null?"–":f(z,0)+" %"}</td>`).join("")}</tr></table>`)+
+      `<p class="mut" style="margin:var(--s3) 0 0">Kursänderung je Zeitfenster (Zeit New York, in Klammern MEZ im Winter): Vorbörse 04:00–09:30 (10:00–15:30), Eröffnung 09:30–10:30 (15:30–16:30), Mittag 10:30–14:00 (16:30–20:00), Schluss 14:00–16:00 (20:00–22:00), Nachbörse 16:00–20:00 (22:00–02:00). Basis: 5-Minuten-Kerzen der letzten ca. 4 Wochen (Yahoo, inoffiziell). Der heutige Tag kann unvollständig sein.</p>`;M.iw=`${iw.n} Tage`
+  }catch(e){P.iw=`<p class="mut" style="margin:0">Intraday-Daten gerade nicht verfügbar (${esc(e.message)}). Die übrige Analyse funktioniert weiter.</p>`;M.iw="nicht verfügbar"}
   // Deutscher Handel in EUR (Stuttgart/Frankfurt über Yahoo) + Intraday-Time-Machine
+  let euCur="EUR";
   try{
     const x=await fh("intraday_eu",{name:w0?.name||t,symbol:t});if(x.s!=="ok")throw new Error(x.error||"keine Daten");
-    const iw=intradayWindows(x,"Europe/Berlin",WINEU),tm=intradayTM(x);ctx.eu={sym:x.eu_symbol,name:x.eu_name,iw,tm,cur:x.currency};
+    const iw=intradayWindows(x,"Europe/Berlin",WINEU),tm=intradayTM(x);ctx.eu={sym:x.eu_symbol,name:x.eu_name,iw,tm,cur:x.currency};euCur=x.currency||"EUR";
     const last5=iw.rows.slice(-5).reverse();
-    html+=`<h2>Deutscher Handel (${esc(x.currency||"EUR")})</h2><div class="card"><div class="mut" style="margin-bottom:8px">Handelsplatz laut Yahoo: <b>${esc(x.eu_symbol)}</b> – ${esc(x.eu_name)}. Letzter Kurs ${f(x.c[x.c.length-1])}. Prüfe kurz, ob das die richtige Aktie ist.</div>
-      <table><tr><th style="text-align:left">Tag</th>${WINEU.map(w=>`<th>${w[0]}</th>`).join("")}</tr>`+
-      last5.map(r=>`<tr><td style="text-align:left">${r.d.slice(5)}</td>${r.w.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`).join("")+
-      `<tr><td style="text-align:left"><b>Ø ${iw.n} T.</b></td>${iw.avg.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr><tr><td style="text-align:left"><b>Im Plus</b></td>${iw.up.map(z=>`<td>${z==null?"–":f(z,0)+" %"}</td>`).join("")}</tr></table>
-      <p class="mut" style="margin:6px 0 0">Zeiten MEZ: Früh 07:30–09:00 (Daten erst ab 08:00), 09–10 Xetra-Start, 10–15:30 Vormittag, US-Start 15:30–16:30, Nachm. 16:30–20:00, Abend 20:00–22:00. Quelle: Yahoo, Handelsplatz Stuttgart bzw. Frankfurt, nicht dein genauer Trade-Republic-Kurs. Vor 08:00 und nach 22:00 gibt es keine Daten.</p>`+
-      (tm?`<h3 style="margin:14px 0 6px">Intraday-Time-Machine</h3><table><tr><th style="text-align:left">Einstieg</th><th>Fälle</th><th>Ziel</th><th>Stop</th><th>Offen</th><th>Ø R</th></tr>${tm.res.map(r=>`<tr><td style="text-align:left">${r.n} Uhr</td><td>${r.k}</td><td>${r.w==null?"–":f(r.w,0)+" %"}</td><td>${r.s==null?"–":f(r.s,0)+" %"}</td><td>${r.t==null?"–":f(r.t,0)+" %"}</td><td>${f(r.r,2)}</td></tr>`).join("")}</table>
-      <p class="mut" style="margin:6px 0 0">Long-Einstieg zur Uhrzeit, Stop ${f(tm.stopP,1)} % und Ziel ${f(tm.tgtP,1)} % (0,4 bzw. 0,6 × Ø Tagesspanne ${f(tm.avgR,1)} %), Ausstieg spätestens 22:00 Uhr. Basis: ${tm.days} Handelstage. Ohne Spread und Gebühren (bei Trade Republic kostet jede Order 1 €, bei kleinen Positionen fällt das ins Gewicht). Das ist eine Basisrate aus wenigen Tagen, keine Prognose.</p>`:`<p class="mut">Für die Time Machine reichen die Intraday-Daten noch nicht (weniger als 8 vollständige Handelstage).</p>`)+`</div>`
-  }catch(e){html+=`<h2>Deutscher Handel (EUR)</h2><div class="card mut">Nicht verfügbar: ${esc(e.message)}</div>`}
+    P.eu=`<p class="mut" style="margin:0 0 var(--s2)">Handelsplatz laut Yahoo: <b>${esc(x.eu_symbol)}</b> – ${esc(x.eu_name)}. Letzter Kurs ${f(x.c[x.c.length-1])}. Prüfe kurz, ob das die richtige Aktie ist.</p>`+
+      tbl(`<table><tr><th>Tag</th>${WINEU.map(w=>`<th>${w[0]}</th>`).join("")}</tr>`+
+      last5.map(r=>`<tr><td>${r.d.slice(5)}</td>${r.w.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr>`).join("")+
+      `<tr><td><b>Ø ${iw.n} T.</b></td>${iw.avg.map(z=>`<td>${z==null?"–":pc(z)}</td>`).join("")}</tr><tr><td><b>Im Plus</b></td>${iw.up.map(z=>`<td>${z==null?"–":f(z,0)+" %"}</td>`).join("")}</tr></table>`)+
+      `<p class="mut" style="margin:var(--s3) 0 0">Zeiten MEZ: Früh 07:30–09:00 (Daten erst ab 08:00), 09–10 Xetra-Start, 10–15:30 Vormittag, US-Start 15:30–16:30, Nachm. 16:30–20:00, Abend 20:00–22:00. Quelle: Yahoo, Handelsplatz Stuttgart bzw. Frankfurt, nicht dein genauer Trade-Republic-Kurs. Vor 08:00 und nach 22:00 gibt es keine Daten.</p>`+
+      (tm?`<h3>Intraday-Time-Machine</h3>`+tbl(`<table><tr><th>Einstieg</th><th>Fälle</th><th>Ziel</th><th>Stop</th><th>Offen</th><th>Ø R</th></tr>${tm.res.map(r=>`<tr><td>${r.n} Uhr</td><td>${r.k}</td><td>${r.w==null?"–":f(r.w,0)+" %"}</td><td>${r.s==null?"–":f(r.s,0)+" %"}</td><td>${r.t==null?"–":f(r.t,0)+" %"}</td><td>${f(r.r,2)}</td></tr>`).join("")}</table>`)+
+      `<p class="mut" style="margin:var(--s3) 0 0">Long-Einstieg zur Uhrzeit, Stop ${f(tm.stopP,1)} % und Ziel ${f(tm.tgtP,1)} % (0,4 bzw. 0,6 × Ø Tagesspanne ${f(tm.avgR,1)} %), Ausstieg spätestens 22:00 Uhr. Basis: ${tm.days} Handelstage. Ohne Spread und Gebühren (bei Trade Republic kostet jede Order 1 €, bei kleinen Positionen fällt das ins Gewicht). Das ist eine Basisrate aus wenigen Tagen, keine Prognose.</p>`:`<p class="mut" style="margin:var(--s3) 0 0">Für die Time Machine reichen die Intraday-Daten noch nicht (weniger als 8 vollständige Handelstage).</p>`);M.eu=esc(x.eu_symbol||"")
+  }catch(e){P.eu=`<p class="mut" style="margin:0">Nicht verfügbar: ${esc(e.message)}</p>`;M.eu="nicht verfügbar"}
   // News
   try{const n=await fh("company-news",{symbol:t,from:day(now-7*86400),to:today});ctx.news=(n||[]).slice(0,8);
-    html+=`<h2>News (7 Tage)</h2><div class="card">${(n||[]).slice(0,8).map(x=>`<div style="margin-bottom:10px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.headline)}</a><div class="mut">${esc(x.source)} · ${new Date(x.datetime*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</div></div>`).join("")||"<span class='mut'>Keine News.</span>"}</div>`}catch(e){}
-  html+=`<p class="disc">Regelbasierte Szenarien auf Basis von Tagesdaten. Keine Anlageberatung, keine Kauf- oder Verkaufsempfehlung.</p>`;
-  $("#body").innerHTML=`<div class="row" style="margin-bottom:6px;gap:8px"><button id="cp">Analyse-Prompt kopieren</button><button id="op" class="sec">In Claude öffnen</button></div><p id="cpm" class="mut" style="margin:0 0 10px">Kopiert alle Daten dieser Aktie als fertigen Auftrag für einen Claude-Chat.</p>`+html+`<h2>Auslöser-Alarm</h2><div id="al"></div><h2>Notizen</h2><div id="nz"></div>`;
+    P.news=(n||[]).slice(0,8).map(x=>`<div style="padding:var(--s2) 0;border-bottom:1px solid var(--line)"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="display:block">${esc(x.headline)}</a><div class="mut">${esc(x.source)} · ${new Date(x.datetime*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</div></div>`).join("")||"<span class='mut'>Keine News.</span>";M.news=`${(n||[]).slice(0,8).length} Meldungen`}catch(e){}
+  const det=[
+    acc("Earnings",M.er||(earn?`in ${earn.days} T.`:""),P.earn+P.er),
+    P.bt?acc("Time Machine (A und A2)",M.bt,P.bt):"",
+    P.days?acc("Auffälligkeiten (5 Handelstage)","",P.days):"",
+    acc("Zeitfenster (Handelstag)",M.iw,P.iw),
+    acc(`Deutscher Handel (${esc(euCur)})`,M.eu,P.eu),
+    P.news?acc("News (7 Tage)",M.news,P.news):""].join("");
+  $("#body").innerHTML=P.err+`<div class="card"><div class="btns"><button id="cp">Analyse-Prompt kopieren</button><button id="op" class="sec">In Claude öffnen</button></div><p id="cpm" class="mut" role="status" style="margin:var(--s2) 0 0">Kopiert alle Daten dieser Aktie als fertigen Auftrag für einen Claude-Chat.</p></div>`+
+    (P.scen?`<h2>Szenarien</h2>`+P.scen:"")+`<h2>Auslöser-Alarm</h2><div id="al">${skel(1,120)}</div><h2>Marktumfeld</h2>`+P.mkt+(P.ind?`<h2>Kennzahlen und Level</h2>`+P.ind:"")+`<h2>Details</h2>`+det+
+    `<h2>Notizen</h2><div id="nz">${skel(1,120)}</div><p class="disc">Regelbasierte Szenarien auf Basis von Tagesdaten. Keine Anlageberatung, keine Kauf- oder Verkaufsempfehlung.</p>`;
   renderNotes($("#nz"),t);
   renderAlerts($("#al"),t,ctx.sc?ctx.sc.plan:[],ctx.sc?ctx.sc.ind.last:null);
   try{const {data:tr}=await sb.from("trades").select("*").eq("ticker",t).order("entry_date",{ascending:false}).limit(20);ctx.trades=tr||[]}catch(e){}
@@ -611,7 +635,8 @@ function parseTrigger(s){
   if(iso)vu=iso[0];
   else if(de){let y=de[3]?+de[3]:new Date().getFullYear();if(y<100)y+=2000;const d=new Date(Date.UTC(y,+de[2]-1,+de[1]));if(!de[3]&&d<new Date(Date.now()-864e5))d.setUTCFullYear(y+1);vu=d.toISOString().slice(0,10)}
   return{level:g(/über\s*([\d.,]+)/i),stop:g(/Stop\s*([\d.,]+)/i),t1:g(/Ziel\s*1\s*([\d.,]+)/i),vm:g(/Volumen\s*mindestens\s*([\d.,]+)/i),vu,none:/AUSLÖSER:\s*keiner/i.test(s)}}
-const alStatus=a=>a.confirmed_at?"✅ bestätigt":a.hit_at?"🔔 Level erreicht, Bestätigung nach Handelsschluss":a.warned_at?"👀 Vorwarnung gesendet":"⏳ aktiv";
+const alStatus=a=>a.confirmed_at?chip("✓ bestätigt","up"):a.hit_at?chip("● Level erreicht","warn"):a.warned_at?chip("◐ Vorwarnung","info"):chip("○ aktiv");
+const alNote=a=>a.confirmed_at?"":a.hit_at?"Bestätigung nach Handelsschluss":a.warned_at?"Vorwarnung gesendet":"";
 const alDate=d=>d.slice(8,10)+"."+d.slice(5,7)+".";
 async function renderAlerts(el,t,plan,last){
   if(!el)return;
@@ -626,11 +651,11 @@ async function renderAlerts(el,t,plan,last){
     if(e){alert(e.message);return false}
     renderAlerts(el,t,plan,last);return true};
   const brk=(plan||[]).map((x,k)=>({x,k})).filter(o=>/^A/.test(o.x.n));
-  el.innerHTML=`<div class="card">${(data||[]).length?`<table><tr><th style="text-align:left">Auslöser</th><th>Stop</th><th>Ziel 1</th><th>Volumen</th><th>Bis</th><th style="text-align:left">Status</th><th></th></tr>${data.map(a=>`<tr><td style="text-align:left">${f(a.level)}</td><td>${a.stop==null?"–":f(a.stop)}</td><td>${a.t1==null?"–":f(a.t1)}</td><td>${a.vol_mult==null?"–":f(a.vol_mult,1)+"×"}</td><td>${alDate(a.valid_until)}</td><td style="text-align:left">${alStatus(a)}</td><td><button class="sec sm" data-d="${a.id}">✕</button></td></tr>`).join("")}</table>`:`<div class="mut">Kein Alarm für diese Aktie.</div>`}
-    ${brk.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">${brk.map(o=>`<button class="sec sm" data-p="${o.k}">🔔 ${esc(o.x.n)} über ${f(o.x.e)}</button>`).join(" ")}</div>`:""}
-    <textarea id="alx" rows="2" placeholder="AUSLÖSER-Zeile aus der Claude-Antwort einfügen" style="width:100%;margin-top:10px"></textarea>
-    <div class="row" style="margin-top:6px"><button class="sm" id="alb">Alarm aus Zeile</button></div>
-    <p id="alm" class="mut" style="margin:6px 0 0">Telegram-Meldung bei Vorwarnung (bis 1,5 % unter dem Level), wenn das Level erreicht ist, und nach Handelsschluss bei Bestätigung per Schlusskurs und Volumen. Prüfung alle 15 Minuten, Yahoo-Daten können verzögert sein. Aufmerksamkeits-Hilfe, kein Signal.</p></div>`;
+  el.innerHTML=`<div class="card">${(data||[]).length?`<div class="plan">${data.map(a=>`<div class="pl"><div class="hd"><span>Über ${f(a.level)}</span><span style="display:flex;align-items:center;gap:2px">${alStatus(a)}<button class="ghost icon" data-d="${a.id}" aria-label="Alarm löschen" style="margin:-10px -10px -10px 0">✕</button></span></div>${kv([["Stop",a.stop==null?"–":f(a.stop)],["Ziel 1",a.t1==null?"–":f(a.t1)],["Volumen",a.vol_mult==null?"–":f(a.vol_mult,1)+"×"],["Bis",alDate(a.valid_until)]]).replace('class="kv"','class="kv" style="grid-template-columns:repeat(4,minmax(0,1fr))"')}${alNote(a)?`<div class="mut" style="margin-top:6px">${alNote(a)}</div>`:""}</div>`).join("")}</div>`:empty("🔕","Kein Alarm für diese Aktie.").replace('class="empty"','class="empty" style="padding:var(--s2) 0 var(--s3)"')}
+    ${brk.length?`<div class="btns" style="margin-top:var(--s3)">${brk.map(o=>`<button class="sec sm" data-p="${o.k}">🔔 ${esc(o.x.n)} über ${f(o.x.e)}</button>`).join("")}</div>`:""}
+    <textarea id="alx" rows="2" placeholder="AUSLÖSER-Zeile aus der Claude-Antwort einfügen" aria-label="AUSLÖSER-Zeile" style="margin-top:var(--s3)"></textarea>
+    <div class="btns" style="margin-top:var(--s2)"><button class="sm" id="alb" style="flex:none">Alarm aus Zeile</button></div>
+    <p id="alm" class="mut" role="status" style="margin:var(--s3) 0 0">Telegram-Meldung bei Vorwarnung (bis 1,5 % unter dem Level), wenn das Level erreicht ist, und nach Handelsschluss bei Bestätigung per Schlusskurs und Volumen. Prüfung alle 15 Minuten, Yahoo-Daten können verzögert sein. Aufmerksamkeits-Hilfe, kein Signal.</p></div>`;
   el.querySelectorAll("button[data-d]").forEach(b=>b.onclick=async()=>{await sb.from("trigger_alerts").delete().eq("id",b.dataset.d);renderAlerts(el,t,plan,last)});
   el.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{const x=plan[+b.dataset.p];add({level:x.e,stop:x.st,t1:x.t1,vm:1.2},"regel")});
   $("#alb").onclick=async()=>{const raw=$("#alx").value,line=raw.split("\n").filter(l=>/AUSLÖSER/i.test(l)).pop()||raw,o=parseTrigger(line);
@@ -640,7 +665,7 @@ async function alertsOverview(el){
   if(!el)return;
   const {data,error}=await sb.from("trigger_alerts").select("*").is("expired_at",null).order("valid_until",{ascending:true}).limit(100);
   if(error||!data||!data.length){el.innerHTML="";return}
-  el.innerHTML=`<h2>Auslöser-Alarme (${data.length})</h2><div class="card" style="overflow-x:auto"><table><tr><th style="text-align:left">Aktie</th><th>Auslöser</th><th>Stop</th><th>Bis</th><th style="text-align:left">Status</th></tr>${data.map(a=>`<tr data-t="${esc(a.ticker)}" style="cursor:pointer"><td style="text-align:left"><b>${esc(a.ticker.replace(".DE",""))}</b></td><td>${f(a.level)}</td><td>${a.stop==null?"–":f(a.stop)}</td><td>${alDate(a.valid_until)}</td><td style="text-align:left">${alStatus(a)}</td></tr>`).join("")}</table></div>`;
+  el.innerHTML=`<h2>Auslöser-Alarme (${data.length})</h2><div class="card">${tbl(`<table><tr><th>Aktie</th><th>Auslöser</th><th>Stop</th><th>Bis</th><th style="text-align:left">Status</th></tr>${data.map(a=>`<tr data-t="${esc(a.ticker)}"><td><b>${esc(a.ticker.replace(".DE",""))}</b></td><td>${f(a.level)}</td><td>${a.stop==null?"–":f(a.stop)}</td><td>${alDate(a.valid_until)}</td><td style="text-align:left">${alStatus(a)}</td></tr>`).join("")}</table>`)}</div>`;
   el.querySelectorAll("tr[data-t]").forEach(r=>r.onclick=()=>go("stock",r.dataset.t))}
 
 /* ---------- Earnings-Kalender (Monatsansicht) ---------- */
