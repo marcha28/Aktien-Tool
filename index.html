@@ -103,9 +103,13 @@ function scenarios(d,earn){
   const up=s20&&s50&&last>s20&&s20>s50;
   const hi5=Math.max(...h.slice(-5)),below=s20!=null&&last<s20;
   const far=e=>(e-last)/a>3?` Achtung: Einstieg liegt ${f((e/last-1)*100,0)} % über dem Kurs (${f((e-last)/a,1)} ATR) und ist aktuell weit weg.`:"";
-  const brk=(key,title,ref,tag)=>{const e=ref*1.001,st=e-1.5*a,t1=e+2*a,t2=lv.res.find(x=>x>t1)??e+3*a,crv=(t1-e)/(e-st);
-    plan.push({n:key,e,st,t1,t2,crv,ok:up});
-    out.push({t:up?"go":"",h:title,b:`Einstieg, wenn der Kurs über ${f(e)} (${tag}) schließt. Stop ${f(st)} (1,5 × ATR). Ziele ${f(t1)} und ${f(t2)}. CRV ca. ${f(crv,1)} : 1.${far(e)}${up?" Trend (Kurs > SMA20 > SMA50) spricht dafür.":" Trend ist nicht eindeutig aufwärts – Ausbruch eher skeptisch sehen."}`})};
+  // Stop am nächsten Chartlevel unter dem Einstieg (mind. 0,5 ATR entfernt), Risiko zwischen 0,7 und 1,5 ATR; ohne Level: 1,5 × ATR
+  const brk=(key,title,ref,tag)=>{const e=ref*1.001,cand=lv.sup.find(x=>e-x>=0.5*a),
+    raw=cand!=null?cand-0.1*a:e-1.5*a,st=Math.min(Math.max(raw,e-1.5*a),e-0.7*a),
+    stTag=cand==null?"1,5 × ATR, kein Level in Reichweite":st>raw?"auf 1,5 × ATR gekappt, Level "+f(cand)+" liegt weiter weg":"unter Unterstützung "+f(cand),
+    t1=e+2*a,t2=lv.res.find(x=>x>t1)??e+3*a,risk=e-st,crv=(t1-e)/risk,crv2=(t2-e)/risk;
+    plan.push({n:key,e,st,t1,t2,crv,crv2,ok:up});
+    out.push({t:up?"go":"",h:title,b:`Einstieg, wenn der Kurs über ${f(e)} (${tag}) schließt. Stop ${f(st)} (${stTag}). Ziele ${f(t1)} und ${f(t2)}. CRV Ziel 1 ca. ${f(crv,1)} : 1, Ziel 2 ca. ${f(crv2,1)} : 1.${crv<1.3?" CRV unter 1,3: Ausbruch nur mit kleinerer Größe oder erst nach einem Rücksetzer.":""}${far(e)}${up?" Trend (Kurs > SMA20 > SMA50) spricht dafür.":" Trend ist nicht eindeutig aufwärts – Ausbruch eher skeptisch sehen."}`})};
   brk("A Ausbruch","Szenario A – Ausbruch (20-Tage-Hoch)",hi20,"20-Tage-Hoch");
   if(hi5<hi20*0.99)brk("A2 Kurzfristig","Szenario A2 – Kurzfristiger Ausbruch (5-Tage-Hoch)",hi5,"5-Tage-Hoch");
   // Rücksetzer bzw. Stabilisierung an Unterstützung
@@ -206,18 +210,22 @@ async function buildPrompt(ctx,earn){
   L.push(["Du bist ein nüchterner, erfahrener Analyst für Swing-Trades (Haltedauer Tage bis wenige Wochen). Analysiere die Aktie ausschließlich anhand der DATEN unten. Erfinde keine Zahlen, benenne Lücken. Schreibe knapp und konkret.",
 "",
 "AUFBAU DER ANTWORT",
-"0) KURZFASSUNG (maximal 4 Zeilen, ganz oben): Urteil (Einstieg jetzt prüfenswert / abwarten / kein Einstieg), bevorzugtes Szenario mit Einstieg, Stop und Ziel, wichtigster Grund, wichtigster Risikopunkt.",
+"0) KURZFASSUNG (maximal 4 Zeilen, ganz oben): Urteil (Einstieg jetzt prüfenswert / Setup vorbereiten / kein Einstieg; „Setup vorbereiten“ nur mit konkretem Auslöser und Verfallsdatum, kein pauschales „abwarten“), Punktzahl aus Punkt 11, bevorzugtes Szenario mit Einstieg, Stop und Ziel, wichtigster Grund, wichtigster Risikopunkt.",
 "1) Marktumfeld und relative Stärke: Passt der Gesamtmarkt (SPY-Trend) zu einem Long-Einstieg? Läuft die Aktie stärker oder schwächer als der Markt? Ein Long gegen einen klar fallenden Markt oder bei relativer Schwäche ist ein Warnsignal.",
 "2) Lage in 3 Sätzen (Trend, Level, RSI, Volumen).",
 "3) Szenarien als Tabelle (Szenario | Einstieg | Stop | Ziel 1 | Ziel 2 | CRV). Prüfe die regelbasierten Szenarien der App kritisch und nenne bessere Level, falls sie nicht passen.",
 "4) Earnings: historische Reaktion, nächster Termin, Konsequenz für Einstieg und Haltedauer.",
 "5) News nach diesem Raster, je Meldung eine Zeile: neu oder schon eingepreist? Katalysator oder Rauschen? Betrifft sie die Firma oder den ganzen Markt/Sektor? Wirkungsdauer (Stunden, Tage, Wochen)? Hat der Kurs sie bestätigt (Richtung und Volumen passen) oder nicht? Danach ein Gesamturteil zu den News (stützend / neutral / gegen den Trade). Markiere Meldungen, die nur Wiederholung oder Kommentar sind, als Rauschen.",
-"6) Wann ein Einstieg sinnvoll ist: konkrete, prüfbare Bedingungen (Kursniveau, Bestätigung per Schlusskurs und Volumen, RSI-Bereich, Abstand zu Earnings) und was bis dahin abzuwarten ist.",
+"6) Wann ein Einstieg sinnvoll ist: konkrete, prüfbare Bedingungen (Kursniveau, Bestätigung per Schlusskurs und Volumen, RSI-Bereich, Abstand zu Earnings) und was bis dahin abzuwarten ist. Jedes Abwarten braucht einen konkreten Auslöser (Preis, Volumen) und ein Verfallsdatum.",
 "7) Wann ein Einstieg NICHT sinnvoll ist.",
 "8) Offene Position: Falls unter DATEN eigene Trades zu dieser Aktie stehen, bewerte jeden offenen Trade: halten, Stop nachziehen (auf welches Level), Teilgewinn oder aussteigen, jeweils mit Begründung. Ohne Trades diesen Punkt weglassen.",
 "9) Daytrade-Einschätzung nur, wenn Zeitfenster-Daten vorhanden sind, getrennt vom Swing-Trade: Welches Fenster ist statistisch auffällig, wie belastbar ist das (Stichprobe!), und was kosten Spread und Gebühren (bei Trade Republic ca. 1 € pro Order) im Verhältnis zur erwarteten Bewegung bei kleiner Positionsgröße? Sage klar, wenn es sich nicht lohnt.",
 "10) Risiken.",
-"11) Checkliste vor der Order als Tabelle (Punkt | erfüllt ja/nein | kurze Begründung): CRV mindestens 2:1; keine Earnings in den nächsten 3 Handelstagen; Trend passt zum Szenario; Marktumfeld passt; Aktie nicht relativ schwach; Bestätigung per Schlusskurs und Volumen liegt vor; Stop vor dem Einstieg festgelegt und durch ein Kursniveau begründet; News nicht gegen den Trade; Backtest-Basisrate spricht nicht klar dagegen.",
+"11) Bewertung in zwei Teilen, jeweils als Tabelle (Punkt | ja/nein | kurze Begründung).",
+"Teil 1, Muss-Kriterien: Stop durch ein Kursniveau begründet und vor dem Einstieg festgelegt; keine Earnings in den nächsten 3 Handelstagen; CRV Ziel 1 mindestens 1,3 : 1 und Ziel 2 mindestens 2 : 1. Ist eines davon nein, sage, welche Änderung es lösen würde (z. B. Rücksetzer statt Ausbruch, anderer Stop, Termin abwarten), und mache daraus den Auslöser.",
+"Teil 2, Punkte (je 1 Punkt): Trend passt zum Szenario; Marktumfeld passt; Aktie nicht relativ schwach; Volumen bestätigt; News nicht gegen den Trade; Backtest-Basisrate spricht nicht klar dagegen.",
+"Urteil: alle Muss-Kriterien ja und mindestens 4 von 6 Punkten = Einstieg jetzt (bzw. bei Auslöser) prüfenswert; alle Muss-Kriterien ja und 2–3 Punkte = Setup vorbereiten; sonst kein Einstieg. Nenne die Punktzahl.",
+"12) Letzte Zeile der Antwort, genau in diesem Format: AUSLÖSER: Long über <Preis> bei Schlusskurs, Volumen mindestens <x>-fach Ø20; Stop <Preis>; Ziel 1 <Preis>; gültig bis <Datum>. Gibt es keinen sinnvollen Auslöser: AUSLÖSER: keiner.",
 "",
 "HINWEISE: Die Backtest-Quote ist eine Basisrate aus wenigen Fällen und keine Wahrscheinlichkeit für den einzelnen Trade; sage das, wenn du sie verwendest. Das ist ein Analyse- und Szenariowerkzeug, keine Anlageberatung."].join("\n"));
   if(ctx.trigger)L.push("\nAUSLÖSER DIESER ANALYSE: "+ctx.trigger+" Prüfe zuerst, ob das Signal nach dem News-Raster und dem Marktumfeld wirklich trägt.");
